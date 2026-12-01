@@ -68,6 +68,7 @@ description: >-
 | 检查架构或实现是否成立 | [评审：架构与代码](references/review.md) |
 
 - 编写或修改 Go、Python、TypeScript：读取 [语言专项约定入口](references/language/README.md) 及对应语言文件；语言基线不改变 T0 / T1 / T2 定档。
+- 在任务的任何阶段，准备编写、修改或评审 README、AGENTS.md、设计文档等技术文档时，先读 [references/expression.md](references/expression.md) 中对应文档类型的小节。
 - 涉及行为契约、领域不变量或非显而易见的设计理由：读取 [结构化意图标记](references/mark.md)。
 - 查阅或沉淀反例与正例：见 [案例索引](references/examples/README.md)，一案例一文件。
 

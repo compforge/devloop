@@ -179,7 +179,13 @@ export async function endSession(payload, harness) {
         }
         catch { /* Keep direct and already-known candidates; never invent a checkout path. */ }
     }
-    for (const repo of candidates)
-        releaseOwner(repo, identity(payload, harness));
+    for (const repo of candidates) {
+        try {
+            releaseOwner(repo, identity(payload, harness));
+        }
+        catch (error) {
+            console.warn("devloop checkout writer release failed", repo, String(error));
+        }
+    }
 }
 //# sourceMappingURL=process-hooks.js.map

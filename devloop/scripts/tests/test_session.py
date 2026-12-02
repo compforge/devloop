@@ -6,7 +6,7 @@ import os
 import shutil
 from pathlib import Path
 
-from _testkit import run_main  # noqa: E402  (bootstrap first)
+from _testkit import _git, run_main  # noqa: E402  (bootstrap first)
 from domain.context import session  # noqa: E402
 
 
@@ -14,6 +14,7 @@ def test_checkout_owner_is_shared_across_harnesses():
     root = Path("/tmp/dlut_cross_harness_owner")
     shutil.rmtree(root, ignore_errors=True)
     root.mkdir()
+    _git(str(root), "init", "-q")
     assert session.acquire(root, "claude-session", "feature", harness="claude", pid=os.getpid())
     assert session.foreign_owner(root, "codex-session", harness="codex")
     assert not session.acquire(root, "codex-session", "feature", harness="codex", pid=os.getpid())
@@ -28,6 +29,13 @@ def test_opencode_identity_precedes_inherited_harness_environment():
         "CODEX_THREAD_ID": "inherited-codex", "CLAUDE_CODE_SESSION_ID": "inherited-claude",
     }):
         assert session.current_identity() == session.SessionIdentity("opencode", "ses_native")
+
+
+def test_dsh_shell_claim_uses_native_session_identity():
+    from unittest.mock import patch
+
+    with patch.dict(os.environ, {"DSH_SHELL": "1", "DSH_SESSION_ID": "native", "CODEX_THREAD_ID": "parent"}, clear=True):
+        assert session.current_identity() == session.SessionIdentity("dsh", "native")
 
 
 if __name__ == "__main__":

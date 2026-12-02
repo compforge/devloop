@@ -6,10 +6,12 @@ from domain import git_policy
 import os
 import sys
 from pathlib import Path
+from urllib.parse import quote
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from domain import branch as branch_domain, repo as repo_model  # noqa: E402
+from domain import branch as branch_domain, repo as repo_model, worktree  # noqa: E402
 from domain.context import record_active_repo  # noqa: E402
 import command as cli
 from repokit.git import state as git_state
@@ -43,7 +45,6 @@ def main(argv: list[str]) -> int:
         print(f"branch: {source}", file=sys.stderr)
         return 1
     repo = resolved.git_root
-    record_active_repo(repo)
     target = ns.target or git_policy.local_default_target(repo)
     base = ns.base or f"origin/{target}"
     plan = [
@@ -51,13 +52,38 @@ def main(argv: list[str]) -> int:
         f"branch={ns.name} base={base}"
     ]
     try:
-        result = branch_domain.create(
-            repo,
-            ns.name,
-            base,
-            carry_changes=ns.carry_changes,
-        )
-    except branch_domain.BranchError as exc:
+        checkouts = git_state.list_checkouts(repo)
+        existing = next((c.path for c in checkouts if c.branch == ns.name and c.path), None)
+        if ns.carry_changes and existing and Path(existing).resolve() != Path(repo).resolve():
+            raise branch_domain.BranchError("cannot carry changes to a branch checked out elsewhere")
+        selected = repo if ns.carry_changes else existing or worktree.primary(repo)
+        if not existing and not ns.carry_changes:
+            for checkout in checkouts:
+                if checkout.path and not checkout.primary and (Path(checkout.path) / ".git").exists():
+                    worktree.exclude_managed_path(selected, Path(checkout.path))
+        status = git_state.get_workspace_status(selected)
+        if not status["complete"]:
+            raise branch_domain.BranchError(f"could not verify workspace status in {selected}")
+        isolate = not existing and not ns.carry_changes and status["dirty"]
+        if not isolate:
+            try:
+                result = branch_domain.create(selected, ns.name, base, carry_changes=ns.carry_changes)
+            except branch_domain.CheckoutOwned:
+                if existing or ns.carry_changes:
+                    raise
+                isolate = True
+        if isolate:
+            tag = quote(ns.name, safe="")
+            selected, detail = worktree.create_or_reuse(repo, tag, branch=ns.name, base=base)
+            if selected is None:
+                raise branch_domain.BranchError(detail)
+            plan.append(detail)
+        record_active_repo(selected)
+        plan.append(f"checkout={selected}")
+        if isolate:
+            _banner(plan)
+            return 0
+    except (branch_domain.BranchError, ValueError, OSError, subprocess.SubprocessError) as exc:
         _banner(plan)
         print(f"\n✗ {exc}", file=sys.stderr)
         return 1

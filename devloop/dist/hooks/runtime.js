@@ -7827,14 +7827,14 @@ var require_graceful_fs = __commonJS({
         return close;
       })(fs.close);
       fs.closeSync = (function(fs$closeSync) {
-        function closeSync2(fd) {
+        function closeSync(fd) {
           fs$closeSync.apply(fs, arguments);
           resetQueue();
         }
-        Object.defineProperty(closeSync2, previousSymbol, {
+        Object.defineProperty(closeSync, previousSymbol, {
           value: fs$closeSync
         });
-        return closeSync2;
+        return closeSync;
       })(fs.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
@@ -13482,11 +13482,35 @@ var WorkspaceContext = class _WorkspaceContext {
 };
 
 // domain/context/session.ts
-import { closeSync, existsSync as existsSync7, mkdirSync as mkdirSync3, openSync, readFileSync as readFileSync4, readdirSync as readdirSync2, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { realpathSync as realpathSync5, existsSync as existsSync7, mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync as readdirSync2, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename as basename6, dirname as dirname9, join as join14, resolve as resolve8 } from "node:path";
+
+// lib/process.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+function runCommand(command2, args, options = {}) {
+  const spawnOptions = {
+    cwd: options.cwd,
+    env: options.env,
+    input: options.input,
+    timeout: options.timeoutMs ?? 5e3,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"]
+  };
+  const result2 = spawnSync2(command2, [...args], spawnOptions);
+  const code = result2.status ?? -1;
+  return {
+    code,
+    stdout: (result2.stdout ?? "").trim(),
+    stderr: (result2.stderr ?? result2.error?.message ?? "").trim(),
+    ok: code === 0
+  };
+}
+
+// domain/context/session.ts
 var OWNER_TTL_SECONDS = 1800;
 function identityFromEnvironment() {
   if (process.env.DEVLOOP_HARNESS === "opencode" && process.env.DEVLOOP_SESSION_ID) return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
+  if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
   const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
   if (codex) return { harness: "codex", sessionId: codex };
   if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
@@ -13509,9 +13533,6 @@ function readOwnerFile(path) {
     return void 0;
   }
 }
-function readOwner(repo) {
-  return readOwnerFile(lockFile(repo));
-}
 function pidAlive(pid) {
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid < 1) return false;
   try {
@@ -13522,14 +13543,10 @@ function pidAlive(pid) {
   }
 }
 function active(owner2, at) {
-  return owner2 !== void 0 && (pidAlive(owner2.pid) || at - owner2.acquired_at < OWNER_TTL_SECONDS);
+  return owner2 !== void 0 && (pidAlive(owner2.pid) || at - (owner2.acquired_at ?? 0) < OWNER_TTL_SECONDS);
 }
-function foreignOwner(repo, sessionId2, harness = "claude", at = now()) {
-  const owner2 = anyActiveOwner(repo, at);
-  return owner2 && (owner2.session_id !== sessionId2 || owner2.harness !== safeHarness(harness)) ? owner2 : void 0;
-}
-function anyActiveOwner(repo, at = now()) {
-  const current = readOwner(repo);
+function legacyOwner(repo, at = now()) {
+  const current = readOwnerFile(lockFile(repo));
   if (active(current, at)) return current;
   try {
     for (const name of readdirSync2(workingTreeStateDirectory(repo))) {
@@ -13541,56 +13558,39 @@ function anyActiveOwner(repo, at = now()) {
   }
   return void 0;
 }
-function acquireOwner(repo, identity2, branch = currentBranch(repo) ?? "", at = now(), pid = identity2.harness === "opencode" ? process.pid : process.ppid) {
-  if (!identity2.sessionId) return true;
+function writer(repo, action, args) {
+  const result2 = runCommand("repocli", ["worktree", "writer", action, ...args, "--repo", repo, "--json", "--timeout", "4s"]);
+  if (!result2.ok) throw new Error(`repocli worktree writer ${action} failed for ${repo}: ${result2.stderr || result2.stdout}`);
+  const reply = JSON.parse(result2.stdout);
+  if (reply.command !== `repocli worktree writer ${action}` || reply.outcome !== "succeeded" || reply.data?.checkout !== realpathSync5(repo)) {
+    throw new Error(`Unconfirmed checkout writer ${action} for ${repo}`);
+  }
+  return reply.data;
+}
+function anyActiveOwner(repo, at = now()) {
+  const status = writer(repo, "status", []);
+  if (status.action === "free") return legacyOwner(repo, at);
+  if (!status.writer || status.action !== "held") throw new Error("Invalid checkout writer status");
+  const { owner: owner2, pid } = status.writer;
+  const [harness = "unknown", ...parts] = owner2.split(":");
+  return { harness, session_id: parts.join(":") || owner2, branch: currentBranch(repo) ?? "", pid };
+}
+function acquireOwner(repo, identity2, _branch = "", at = now(), pid = identity2.harness === "opencode" ? process.pid : process.ppid) {
+  if (!identity2.sessionId) return !anyActiveOwner(repo, at);
   const harness = safeHarness(identity2.harness);
-  const path = lockFile(repo);
-  const record2 = { harness, session_id: identity2.sessionId, pid, branch, acquired_at: at };
-  const owner2 = anyActiveOwner(repo, at);
-  if (owner2?.session_id === identity2.sessionId && owner2.harness === harness) {
-    try {
-      const temporary = `${path}.${process.pid}.tmp`;
-      writeFileSync2(temporary, JSON.stringify(record2));
-      renameSync2(temporary, path);
-      try {
-        unlinkSync(legacyLockFile(repo, harness));
-      } catch {
-      }
-    } catch {
-    }
-    return true;
-  }
-  if (owner2) return false;
-  try {
-    ensureGitExclude(repo);
-    mkdirSync3(workingTreeStateDirectory(repo), { recursive: true });
-    if (existsSync7(path)) unlinkSync(path);
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const descriptor = openSync(path, "wx", 420);
-        writeFileSync2(descriptor, JSON.stringify(record2));
-        closeSync(descriptor);
-        return true;
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        const current = readOwner(repo);
-        if (current) return current.session_id === identity2.sessionId && current.harness === harness;
-        try {
-          unlinkSync(path);
-        } catch {
-        }
-      }
-    }
-    return false;
-  } catch {
-    return true;
-  }
+  const legacy = legacyOwner(repo, at);
+  if (legacy && (legacy.session_id !== identity2.sessionId || legacy.harness !== harness)) return false;
+  const owner2 = `${harness}:${identity2.sessionId}`;
+  const state = writer(repo, "claim", ["--owner", owner2, "--pid", String(pid)]);
+  if (state.action === "busy") return false;
+  if (state.action !== "claimed" || state.writer?.owner !== owner2) throw new Error("Unconfirmed checkout writer claim");
+  return true;
 }
 function releaseOwner(repo, identity2) {
   if (!identity2.sessionId) return false;
   const harness = safeHarness(identity2.harness);
-  let released = false;
-  const current = readOwner(repo);
+  let released = writer(repo, "release", ["--owner", `${harness}:${identity2.sessionId}`]).action === "released";
+  const current = readOwnerFile(lockFile(repo));
   if (current?.session_id === identity2.sessionId && current.harness === harness) {
     try {
       unlinkSync(lockFile(repo));
@@ -13607,9 +13607,6 @@ function releaseOwner(repo, identity2) {
     }
   }
   return released;
-}
-function ownerDescription(owner2) {
-  return `branch '${owner2.branch || "?"}', session ${owner2.session_id.slice(0, 8)}...`;
 }
 function repositoryName(repo) {
   return basename6(repo);
@@ -14776,9 +14773,7 @@ var checkoutOwner = {
     const runDirectory = command(target).workingDirectory.path;
     const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
     if (!repo) return [];
-    const owner2 = foreignOwner(repo, context.sessionId, context.harness);
-    if (owner2) return finding("checkout-owner", `This checkout is owned by another devloop session (${ownerDescription(owner2)}). Use the managed-worktree helper for '${repositoryName(repo)}'.`, commandLine(command(target)));
-    acquireOwner(repo, context.identity, currentBranch(repo) ?? "");
+    if (!acquireOwner(repo, context.identity)) return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
     return [];
   }
 };
@@ -14845,14 +14840,8 @@ var editOwner = {
   check: (target, context) => {
     if (!context.sessionId || !context.gitRoot) return [];
     const repo = context.gitRoot;
-    const owner2 = foreignOwner(repo, context.sessionId, context.harness);
-    if (owner2) {
-      const path = context.anchorPath || file(target).path;
-      if (isIgnored(repo, path)) return [];
-      return finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another devloop session (${ownerDescription(owner2)}). Use an isolated managed worktree.`, file(target).path);
-    }
-    acquireOwner(repo, context.identity, currentBranch(repo) ?? "");
-    return [];
+    if (isIgnored(repo, context.anchorPath || file(target).path)) return [];
+    return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
   }
 };
 var branchMerged = {
@@ -15174,7 +15163,13 @@ async function endSession(payload, harness) {
     } catch {
     }
   }
-  for (const repo of candidates) releaseOwner(repo, identity(payload, harness));
+  for (const repo of candidates) {
+    try {
+      releaseOwner(repo, identity(payload, harness));
+    } catch (error) {
+      console.warn("devloop checkout writer release failed", repo, String(error));
+    }
+  }
 }
 
 // adapters/claude/index.ts

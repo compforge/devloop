@@ -7,7 +7,6 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
-  existsSync,
   realpathSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -299,7 +298,8 @@ try {
         row.session_id === sessionIDs[1],
     ),
   );
-  assert.ok(!existsSync(join(repo, ".devloop/owner.lock")));
+  const writer = JSON.parse(execFileSync("repocli", ["worktree", "writer", "status", "--repo", repo, "--json"], { encoding: "utf8" }));
+  assert.equal(writer.data.action, "free");
   const summary = {
     skills: 7,
     modelContexts: rows.filter((row) => row.kind === "context").length,

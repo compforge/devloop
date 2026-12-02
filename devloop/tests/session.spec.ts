@@ -19,6 +19,7 @@ afterEach(() => {
 describe("shared session state", () => {
   it("enforces one checkout owner across different harnesses", () => {
     const root = temporaryRoot("devloop-owner-");
+    execFileSync("git", ["init", "-q", root]);
     const claude = { harness: "claude", sessionId: "claude-session" } as const;
     const codex = { harness: "codex", sessionId: "codex-session" } as const;
     expect(acquireOwner(root, claude, "feature", 100, process.pid)).toBe(true);

@@ -156,5 +156,8 @@ export async function endSession(payload: HookPayload, harness: RuntimeHarness):
     try { for (const checkout of listCheckouts(repo)) if (checkout.path) candidates.add(checkout.path); }
     catch { /* Keep direct and already-known candidates; never invent a checkout path. */ }
   }
-  for (const repo of candidates) releaseOwner(repo, identity(payload, harness));
+  for (const repo of candidates) {
+    try { releaseOwner(repo, identity(payload, harness)); }
+    catch (error) { console.warn("devloop checkout writer release failed", repo, String(error)); }
+  }
 }

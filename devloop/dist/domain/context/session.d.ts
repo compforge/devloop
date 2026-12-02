@@ -8,16 +8,14 @@ export interface OwnerRecord {
     readonly session_id: string;
     readonly pid: number;
     readonly branch: string;
-    readonly acquired_at: number;
+    readonly acquired_at?: number;
 }
 export declare function identityFromEnvironment(): SessionIdentity;
-export declare function readOwner(repo: string): OwnerRecord | undefined;
 export declare function foreignOwner(repo: string, sessionId: string, harness?: string, at?: number): OwnerRecord | undefined;
+export declare function readOwner(repo: string): OwnerRecord | undefined;
 export declare function anyActiveOwner(repo: string, at?: number): OwnerRecord | undefined;
-/** First active session wins checkout ownership; I/O failure remains fail-open. */
-export declare function acquireOwner(repo: string, identity: SessionIdentity, branch?: string, at?: number, pid?: number): boolean;
+export declare function acquireOwner(repo: string, identity: SessionIdentity, _branch?: string, at?: number, pid?: number): boolean;
 export declare function releaseOwner(repo: string, identity: SessionIdentity): boolean;
-export declare function ownerDescription(owner: OwnerRecord): string;
 export declare function repositoryName(repo: string): string;
 export declare function sessionName(sessionId?: string): string;
 export declare function recordActiveRepo(workspaceRoot: string, repo: string, sessionId?: string): void;

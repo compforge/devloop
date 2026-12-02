@@ -13,8 +13,7 @@ Before invoking repocli, read [its result and recovery contract](../../reference
 
 ## Task boundaries
 
-- Continue an active branch only when the task belongs to its proposal. New work starts through
-  branch/worktree creation before editing; a merged/closed branch is historical, not a new baseline.
+- Continue an active branch only when the task belongs to its proposal. For new writes, run the managed branch command and work in its returned checkout. It prefers the primary checkout and isolates concurrent writers. Read-only investigation uses the current checkout. A merged/closed branch is historical, not a new baseline.
 - Preserve other work and session-owned checkouts. Rebase is a separate requested operation.
 - Select the actual repository and task files explicitly when the workspace contains other work.
 - Follow the script's `PLAN:` and live checks. Repair failures within the authorized task and retry

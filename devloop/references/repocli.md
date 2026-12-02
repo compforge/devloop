@@ -41,6 +41,14 @@ recursively. Omit `--direction` to see both ancestors and descendants of the sel
 type. Follow reported locations into source. An empty caller list can occur for a
 registered callback. Use `--json` for structured evidence, confidence, and diagnostics.
 
+## Checkout writer
+
+The branch workflow and write guards require repocli 0.110.0+ with `worktree writer` and
+`worktree ensure --owner`. Upgrade the CLI before enabling these guards.
+Read-only investigation can share a checkout. For writes, start with the managed
+branch command and continue in its returned checkout. Git and standalone editors
+can still change files without participating in this protocol.
+
 ## Worktree lifecycle
 
 `repocli worktree ensure <name> --branch <branch> --base <branch> --remote origin --repo <repo> --json`

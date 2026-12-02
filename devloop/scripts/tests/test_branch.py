@@ -88,7 +88,7 @@ def test_unknown_and_malformed_results_preserve_owner_and_never_retry():
 
 
 def test_known_rejection_releases_only_new_owner():
-    for previous in (None, {"session_id": "ours"}):
+    for previous in (None, {"session_id": "ours", "harness": "codex"}):
         with ExitStack() as stack:
             _, _, release, refresh = mocks(stack, {"outcome": "failed", "data": report(
                 branchConfirmed=False, currentBranch="main", writeAttempted=False, phase="none", confirmed=False)}, previous=previous)

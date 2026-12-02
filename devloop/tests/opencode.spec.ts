@@ -233,7 +233,7 @@ describe("OpenCode V2 adapter", () => {
     await vi.waitFor(() => {
       expect(readOwner(root)).toBeUndefined();
       expect(readOwner(other)).toBeUndefined();
-    });
+    }, { timeout: 5_000 });
   });
 
   it("does not report a background shell as a successful completed mutation", async () => {

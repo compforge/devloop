@@ -18,6 +18,10 @@ class BranchError(RuntimeError):
     pass
 
 
+class CheckoutOwned(BranchError):
+    pass
+
+
 @dataclass(frozen=True)
 class CreateResult:
     name: str
@@ -35,7 +39,7 @@ def create(repo: str, name: str, base: str, *, carry_changes: bool = False,
     """
     ident = identity or session.current_identity()
     previous = session.read(repo, ident.harness) if ident.session_id else None
-    already_mine = bool(previous and previous.get("session_id") == ident.session_id)
+    already_mine = bool(previous and previous.get("session_id") == ident.session_id and previous.get("harness") == ident.harness)
     current = git_state.get_current_branch(repo)
     if not session.acquire(repo, ident.session_id, current or "", harness=ident.harness):
         raise _owner_error(repo, ident)
@@ -87,7 +91,7 @@ def _owner_error(repo: str, identity: session.SessionIdentity) -> BranchError:
     owner = session.foreign_owner(repo, identity.session_id, harness=identity.harness) or {}
     branch = owner.get("branch") or "?"
     sid = str(owner.get("session_id") or "")[:8]
-    return BranchError(
+    return CheckoutOwned(
         f"checkout is owned by another {identity.harness} session "
         f"(branch {branch!r}, session {sid}…); create a managed worktree with "
         "<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/checkout.py <repo> --worktree <tag>"

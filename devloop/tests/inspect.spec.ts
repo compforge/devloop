@@ -152,10 +152,12 @@ describe("native repocli organization", () => {
     vi.stubEnv("DEVLOOP_CONFIG_DIR", join(root, "config"));
     const identity = { sessionId: "separate-cleanup", harness: "codex" } as const;
     expect(acquireOwner(root, identity, "feature")).toBe(true);
-    expect(acquireOwner(metadata, identity, "sentinel")).toBe(true);
+    const sentinel = join(metadata, ".devloop", "owner.lock");
+    mkdirSync(join(metadata, ".devloop"), { recursive: true });
+    writeFileSync(sentinel, JSON.stringify({ harness: identity.harness, session_id: identity.sessionId, pid: process.pid }));
     await endSession({ cwd: root, session_id: identity.sessionId }, identity.harness);
     expect(anyActiveOwner(root)).toBeUndefined();
-    expect(anyActiveOwner(metadata)).toBeDefined();
+    expect(existsSync(sentinel)).toBe(true);
   });
 
   it("denies a gate with missing organization and warns for optional policies", async () => {

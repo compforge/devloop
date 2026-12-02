@@ -2,7 +2,7 @@ import { isProtectedBranch } from "../../lib/git-state.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { evaluateGate } from "../../domain/context/gate.js";
-import { acquireOwner, foreignOwner, ownerDescription, repositoryName } from "../../domain/context/session.js";
+import { acquireOwner, repositoryName } from "../../domain/context/session.js";
 import { pullRequestLabel } from "../../domain/forge.js";
 import { enclosingComponent, findGitRoot } from "../../domain/repo-layout.js";
 import { workspaces } from "../../lib/config.js";
@@ -75,9 +75,7 @@ const checkoutOwner: Rule = {
     const runDirectory = command(target).workingDirectory.path;
     const repo = runDirectory ? findGitRoot(runDirectory) : undefined;
     if (!repo) return [];
-    const owner = foreignOwner(repo, context.sessionId, context.harness);
-    if (owner) return finding("checkout-owner", `This checkout is owned by another devloop session (${ownerDescription(owner)}). Use the managed-worktree helper for '${repositoryName(repo)}'.`, commandLine(command(target)));
-    acquireOwner(repo, context.identity, currentBranch(repo) ?? "");
+    if (!acquireOwner(repo, context.identity)) return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
     return [];
   },
 };
@@ -137,13 +135,9 @@ const editOwner: Rule = {
   name: "edit-owner", failurePolicy: "fail_closed", targetKind: "file_change", applies: () => true,
   check: (target, context) => {
     if (!context.sessionId || !context.gitRoot) return [];
-    const repo = context.gitRoot; const owner = foreignOwner(repo, context.sessionId, context.harness);
-    if (owner) {
-      const path = context.anchorPath || file(target).path;
-      if (isIgnored(repo, path)) return [];
-      return finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another devloop session (${ownerDescription(owner)}). Use an isolated managed worktree.`, file(target).path);
-    }
-    acquireOwner(repo, context.identity, currentBranch(repo) ?? ""); return [];
+    const repo = context.gitRoot;
+    if (isIgnored(repo, context.anchorPath || file(target).path)) return [];
+    return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
   },
 };
 

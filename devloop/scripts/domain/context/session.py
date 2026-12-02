@@ -3,7 +3,7 @@
 The bus has one module per fact-owner grain: repo facts (`repo.py`), workspace
 facts (`workspace.py`), and THIS — facts owned by one CLI session. Modules are
 organized by OWNER, not by where the file happens to sit (the binding lives under
-the workspace dir, the lock under each checkout — both are session facts).
+the workspace dir, the write claim in RepoKit — both are session facts).
 
 Session runtime state follows a single lifecycle (CONCEPTS〈Session 运行态〉):
 created on first activity, released by the Harness session-end adapter,
@@ -13,7 +13,7 @@ instances live here:
 - **active-repo binding** — `<workspace_root>/.devloop/active/<session_id>.json`:
   "which repo is this session working on", feeding the scripts' cwd-independent
   repo resolution and the workspace-root Board view.
-- **checkout owner lock** — `<git_root>/.devloop/owner.lock`: the first session
+- **checkout writer** — RepoKit stores the claim for this checkout: the first session
   to mutate a checkout owns it across Claude, Codex, and DSH; guests are routed
   to a worktree.
 
@@ -23,7 +23,6 @@ Codex uses CODEX_THREAD_ID, with CODEX_SESSION_ID retained as a compatibility fa
 """
 
 from __future__ import annotations
-from domain import git_policy
 
 import json
 import os
@@ -32,6 +31,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from repokit.cli import run as run_repocli
 from repokit.git import state as git_state
 from . import base, store
 from .base import ACTIVE_REPO_TTL_SEC
@@ -52,6 +52,8 @@ class SessionIdentity:
     def from_env(cls) -> SessionIdentity:
         if os.environ.get("DEVLOOP_HARNESS") == "opencode" and os.environ.get("DEVLOOP_SESSION_ID"):
             return cls("opencode", os.environ["DEVLOOP_SESSION_ID"])
+        if os.environ.get("DSH_SHELL") == "1" and os.environ.get("DSH_SESSION_ID"):
+            return cls("dsh", os.environ["DSH_SESSION_ID"])
         # Codex exports the stable thread id to model-run commands. Keep
         # CODEX_SESSION_ID as a compatibility fallback for older runtimes.
         codex_id = (
@@ -217,33 +219,9 @@ def active_repo_candidates(ws_root: str | Path) -> list[str]:
     return out
 
 
-# ── checkout owner lock ────────────────────────────────────────────────────────
-# Detect a concurrent devloop session sharing a working tree, so a *guest*
-# session's branch switches / edits can be refused (and routed to a worktree).
-# This is the fix for the recurring failure where a second session switches the
-# shared checkout's branch and scrambles the first session's uncommitted work.
-#
-# Mechanism (a "pid lock", not a heartbeat registry):
-# - One `<repo>/.devloop/owner.lock` records `{harness, session_id, pid, branch,
-#   acquired_at}`. The first session across all harnesses owns the checkout.
-# - **Liveness is primarily the owner process being alive** (`os.kill(pid, 0)`),
-#   with a ts-TTL fallback for when the recorded pid is a transient shell rather
-#   than the CLI process. So an active owner never expires (pid alive); a crashed
-#   owner expires (pid dead) within the TTL at worst.
-# - Release has two layers: SessionEnd unlinks the session's own locks on normal
-#   exit; pid-death liveness covers crashes.
-# - No shared heartbeat registry and no atomic rewrite of context.json — just this
-#   dedicated file, written rarely (on acquire) via tmp + os.replace.
-#
-# The lock is WORKING-TREE domain BY DESIGN (store.worktree_state_dir, never the main-repo
-# state_dir): it protects one working tree's mutable surface, so each linked worktree keeps
-# its own lock and two sessions in separate worktrees never see each other's — parallel
-# worktrees stay parallel. Centralizing it in the main repo would wrongly serialize them.
-#
-# Caveat: only another *devloop session's* branch switch (a Bash tool call) is
-# guardable. A human switching branches in their own terminal is outside any hook.
-
-OWNER_TTL_SEC = 30 * 60  # staleness fallback used only when pid liveness is unavailable
+# Older devloop releases kept writer records in the checkout. Honor live records
+# through upgrade and release only the current session's own legacy files.
+OWNER_TTL_SEC = 30 * 60
 
 
 def _harness_name(harness: str) -> str:
@@ -271,7 +249,7 @@ def _pid_alive(pid: object) -> bool:
     return True
 
 
-def read(repo: str | Path, harness: str = "claude") -> dict | None:
+def _legacy_read(repo: str | Path, harness: str = "claude") -> dict | None:
     try:
         d = json.loads(_lock_file(repo).read_text())
         return d if isinstance(d, dict) else None
@@ -306,10 +284,10 @@ def foreign_owner(
     return None
 
 
-def active_owner(repo: str | Path, now: float | None = None) -> dict | None:
+def _legacy_owner(repo: str | Path, now: float | None = None) -> dict | None:
     """Return the live cross-Harness owner, reading legacy per-Harness locks during migration."""
     now = time.time() if now is None else now
-    owner = read(repo)
+    owner = _legacy_read(repo)
     if _active(owner, now):
         return owner
     try:
@@ -326,20 +304,11 @@ def active_owner(repo: str | Path, now: float | None = None) -> dict | None:
     return None
 
 
-def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bool:
-    """Drop ownership iff THIS session holds the lock (the normal-exit path).
-
-    Two release layers, both required: SessionEnd releases immediately on normal
-    exit (a guest needn't wait for any liveness check); pid-death liveness in
-    `_active` is the fallback for crashes / a SessionEnd hook that never ran
-    (ts-TTL only when the recorded pid can't be probed). Never touches a foreign
-    or blank lock; a read-then-unlink race is benign here — takeover requires the
-    lock to be inactive, and mine is active while this session still runs.
-    """
+def _release_legacy(repo: str | Path, session_id: str, *, harness: str = "claude") -> bool:
     if not session_id:
         return False
     harness = _harness_name(harness)
-    owner = read(repo)
+    owner = _legacy_read(repo)
     released = False
     if owner and owner.get("session_id") == session_id and owner.get("harness") == harness:
         try:
@@ -359,88 +328,51 @@ def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bo
         return released
 
 
-def acquire(
-    repo: str | Path,
-    session_id: str,
-    branch: str,
-    *,
-    harness: str = "claude",
-    pid: int | None = None,
-    now: float | None = None,
-) -> bool:
-    """Claim/refresh ownership unless an active *foreign* session holds it.
+def writer_id(harness: str, session_id: str) -> str:
+    return f"{_harness_name(harness)}:{session_id}"
 
-    Returns True if I own the checkout afterwards (the common case). A blank
-    ``session_id`` (older CLI without the field) never gates — returns True
-    without writing.
 
-    First-actor-wins is enforced ATOMICALLY: the free-lock path creates the file
-    with O_CREAT|O_EXCL, so two sessions racing their first acquire can't both
-    succeed（check-then-replace 的 TOCTOU 会让后写者覆盖先写者）。Losing the
-    create race converges to deny: re-read and only return True if the winner
-    turns out to be me. Refresh of my OWN lock keeps tmp+replace（同 session
-    重写自己的记录，无竞争语义）。Stale takeover (unlink+EXCL) still has a tiny
-    two-guests-race window — acceptable: the loser is denied on its next action
-    by foreign_owner, direction stays deny.
-    """
-    now = time.time() if now is None else now
+def _writer(repo: str | Path, action: str, args: list[str]) -> dict:
+    result = run_repocli(str(repo), ("worktree", "writer", action), args, timeout=5)
+    data = result.get("data") or {}
+    if result["outcome"] != "succeeded" or data.get("checkout") != str(Path(repo).resolve()):
+        raise ValueError(f"repocli worktree writer {action} unavailable for {repo}: {result.get('error')}")
+    return data
+
+
+def active_owner(repo: str | Path, now: float | None = None) -> dict | None:
+    data = _writer(repo, "status", [])
+    if data.get("action") == "free":
+        return _legacy_owner(repo, now)
+    record = data["writer"]
+    harness, _, sid = record["owner"].partition(":")
+    return {"harness": harness, "session_id": sid or record["owner"], "pid": record["pid"],
+            "branch": git_state.get_current_branch(str(repo)) or ""}
+
+
+def read(repo: str | Path, harness: str = "claude") -> dict | None:
+    return active_owner(repo)
+
+
+def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bool:
     if not session_id:
-        return True
-    rec = {
-        "harness": _harness_name(harness),
-        "session_id": session_id,
-        "pid": int(pid if pid is not None else os.getppid()),
-        "branch": branch or "",
-        "acquired_at": now,
-    }
-    harness = rec["harness"]
-    f = _lock_file(repo)
-    owner = active_owner(repo, now)
-    if owner and owner.get("session_id") == session_id and owner.get("harness") == harness:
-        # mine → refresh in place; same-session writers carry identical claims,
-        # so plain atomic replace is race-free in the only sense that matters
-        try:
-            tmp = f.with_name(f"{f.name}.{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(rec))
-            os.replace(tmp, f)
-            _legacy_lock_file(repo, harness).unlink(missing_ok=True)
-        except OSError:
-            pass
-        return True
-    if owner:
-        return False  # active foreign owner — never overwrite
-    stored = read(repo)
-    try:
-        # creating the lock would create .devloop/ early (before any context save) —
-        # make sure it's git-excluded first so it can never be committed.
-        git_policy.ensure_gitignore_excluded(repo)
-        f.parent.mkdir(parents=True, exist_ok=True)  # self-creates .devloop/ if absent
-        if stored is not None:
-            # POSITIVELY-read stale record: clear it so O_EXCL arbitrates the takeover.
-            # (Never unlink on mere f.exists() — a read that transiently returned None
-            # over an ACTIVE lock would then clobber it, re-opening the TOCTOU.)
-            try:
-                f.unlink()
-            except OSError:
-                pass
-        for _ in range(2):
-            try:
-                fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-            except FileExistsError:
-                cur = read(repo)
-                if cur is not None:
-                    # lost the create race to a real claim — the winner's record decides
-                    return cur.get("session_id") == session_id and cur.get("harness") == harness
-                # exists but unreadable: a persistently corrupt record would wedge
-                # O_EXCL forever — clear it and retry once
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
-                continue
-            with os.fdopen(fd, "w") as fh:
-                fh.write(json.dumps(rec))
-            return True
         return False
-    except OSError:
-        return True  # lock is best-effort: never block work on lock-file I/O errors
+    result = _writer(repo, "release", ["--owner", writer_id(harness, session_id)])
+    legacy = _release_legacy(repo, session_id, harness=harness)
+    return result["action"] == "released" or legacy
+
+
+def acquire(repo: str | Path, session_id: str, branch: str, *, harness: str = "claude",
+            pid: int | None = None, now: float | None = None) -> bool:
+    if not session_id:
+        return active_owner(repo, now) is None
+    legacy = _legacy_owner(repo, now)
+    if legacy and (legacy.get("session_id"), legacy.get("harness")) != (session_id, _harness_name(harness)):
+        return False
+    owner = writer_id(harness, session_id)
+    data = _writer(repo, "claim", ["--owner", owner, "--pid", str(os.getppid() if pid is None else pid)])
+    if data["action"] == "busy":
+        return False
+    if data["action"] != "claimed" or (data.get("writer") or {}).get("owner") != owner:
+        raise ValueError("unconfirmed checkout writer claim")
+    return True

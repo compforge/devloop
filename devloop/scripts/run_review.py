@@ -23,6 +23,7 @@ import sys
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
+from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -42,6 +43,7 @@ from repokit.cli import list_pull_requests, pull_request_description
 from repokit.git.remote import remote
 from repokit import pull_request_identity  # noqa: E402
 
+_SEVERITIES = ("low", "medium", "high", "critical")
 _MAX_COMMENT_FINDINGS = 30   # 评论里最多列几条，避免超长 MR 评论
 
 
@@ -110,6 +112,8 @@ def _post_inline(forge, pr, comments: list, sha: str = "") -> tuple[int, list]:
             fallback.append(c)
             continue
         head_parts = ["🤖 **devloop code-review**"]
+        if severity := c.get("severity"):
+            head_parts.append(severity)
         if alias:
             head_parts.append(alias)
         if ready := _ready_label(c):
@@ -167,7 +171,7 @@ def _finding_key(comment: dict) -> tuple:
 
 def _format_comment(comments: list, failed: int, range_label: str, sha: str, models: dict | None = None,
                     cost_sec: int = 0, tool_label: str = "", inline_posted: int = 0,
-                    status: str = "success", warnings: list | None = None) -> str:
+                    status: str = "success", warnings: list | None = None, *, full: bool = False) -> str:
     """把引擎结果格式化成一条 MR 评论(markdown)。run_review 自主发,无 agent 参与,故在此成文;
     优先级分级是 agent 在会话里做的事,这条历史评论只如实列出引擎的原始 findings。
     `comments` 是没能成为独立 thread 的回落部分;成功发布的只计数(`inline_posted`),内容在
@@ -182,13 +186,15 @@ def _format_comment(comments: list, failed: int, range_label: str, sha: str, mod
         head += f" · {tool_label}"
     total = len(comments) + inline_posted
     counts = review_engine.warning_counts(warnings or [])
-    incomplete = status not in {"success", "skipped", "completed_with_warnings"}
+    incomplete = status not in {"running", "success", "skipped", "completed_with_warnings"}
     if not total and not failed and not counts:
         if status == "success":
             return f"{head}\n\n✅ 无 findings(clean)。"
         if status == "skipped":
             return f"{head}\n\nReview skipped。"
     bits = []
+    if status == "running":
+        bits.append("评审进行中")
     if total:
         seg = f"**{total} finding(s)**"
         if inline_posted:
@@ -203,23 +209,28 @@ def _format_comment(comments: list, failed: int, range_label: str, sha: str, mod
     if counts:
         bits.append("warnings: " + ", ".join(f"{kind}×{n}" for kind, n in counts.items()))
     lines = [head, "", " · ".join(bits), ""]
-    for c in comments[:_MAX_COMMENT_FINDINGS]:
+    for c in (comments if full else comments[:_MAX_COMMENT_FINDINGS]):
         loc = c.get("path", "?")
         s, e = c.get("start_line", 0), c.get("end_line", 0)
         if s or e:
             loc += f":{s}-{e}"
         alias = (c.get("alias") or "").strip()   # 多 model 池里哪个 model 出的（引擎 routing alias），便于对比
-        meta = [part for part in (alias, _ready_label(c)) if part]
+        meta = [part for part in (c.get("severity"), alias, _ready_label(c)) if part]
         tag = f" ({' · '.join(meta)})" if meta else ""
-        body = (c.get("content") or "").strip().replace("\n", " ")
+        body = (c.get("content") or "").strip()
+        if not full:
+            body = body.replace("\n", " ")[:300]
         fp = (c.get("fingerprint") or "").strip()
         if fp:
             tag += f" `ccr:fp={fp}`"   # 汇总列表也可 grep 到指纹（标注约定见 ccr eval/README）
-        lines.append(f"- `{loc}`{tag} — {body[:300]}" if body else f"- `{loc}`{tag}")   # 空 content 不留悬空破折号
+        if full:
+            lines.extend([f"### `{loc}`{tag}", "", body, ""])
+        else:
+            lines.append(f"- `{loc}`{tag} — {body}" if body else f"- `{loc}`{tag}")
         key = (c.get("symbol_id") or c.get("path") or "").strip()
         if key and body:
             lines.append(review_feedback.history_marker(key=key, msg=body, sha=sha[:9], fp=fp))
-    if len(comments) > _MAX_COMMENT_FINDINGS:
+    if not full and len(comments) > _MAX_COMMENT_FINDINGS:
         lines.append(f"- … 另有 {len(comments) - _MAX_COMMENT_FINDINGS} 条,见 `.devloop/review.json`")
     return "\n".join(lines)
 
@@ -313,6 +324,39 @@ def _post(forge, pr, body: str) -> str:
         return f"MR comment failed (non-fatal): {e}"
 
 
+class _ReviewSummary:
+    """Reuse one ordinary comment for a run, including after an ambiguous create."""
+
+    def __init__(self, forge: Forge, pr: PullRequest):
+        self.forge = forge
+        self.pr = pr
+        self.marker = f"<!-- devloop:review-run={uuid4().hex} -->"
+        self.comment: Comment | None = None
+        self.create_unconfirmed = False
+
+    def publish(self, body: str) -> str:
+        body = f"{body}\n\n{self.marker}"
+        try:
+            if self.create_unconfirmed:
+                self.comment = next((note for note in self.forge.list_comments(self.pr.number)
+                                     if note.body.endswith(self.marker)), None)
+                if self.comment is None:
+                    return "MR summary creation unconfirmed"
+                self.create_unconfirmed = False
+            if self.comment is None:
+                try:
+                    self.comment = self.forge.create_comment(self.pr.number, body)
+                except ForgeOutcomeUnknown:
+                    self.create_unconfirmed = True
+                    raise
+            elif self.comment.body != body:
+                self.comment = self.forge.update_comment(self.pr.number, self.comment.id, body)
+        except ForgeError as error:
+            logging.getLogger(__name__).warning("Review summary failed pr=%s error=%s", self.pr.number, error)
+            return f"MR summary update failed: {error}"
+        return f"posted to {pr_label(self.forge.provider, self.pr.number)}"
+
+
 def _findings_for_history(comments: list, warnings: list) -> list:
     """Per-finding record for review-history.jsonl, tagged with its file's review
     status so analytics can distinguish complete findings from output produced by
@@ -394,7 +438,8 @@ def main(argv: list[str]) -> int:
     # devloop 只依赖 review_engine 协议——具体引擎（ccr / ocr / 别的）由配置选、adapter 实现。
     # `review` 误配成非 dict（如 "review": "ccr"）也不能崩——advisory 进程从不报错。
     review_cfg = config.load(repo).get("review")
-    tool_name = review_cfg.get("tool") if isinstance(review_cfg, dict) else None
+    review_cfg = review_cfg if isinstance(review_cfg, dict) else {}
+    tool_name = review_cfg.get("tool")
     engine = review_engine.resolve(tool_name)
     if not engine.available():
         return skip(f"{engine.name} CLI not installed ({engine.install_hint()})")
@@ -417,10 +462,23 @@ def main(argv: list[str]) -> int:
     delivery_warnings: list[dict] = []
     seen: set[tuple] = set()
     inline_posted = 0
+    inline_attempts = 0
+    configured_threshold = review_cfg.get("route_severity_below", "medium")
+    base_threshold = _SEVERITIES.index(configured_threshold) if configured_threshold in _SEVERITIES else -1
+    route_threshold = base_threshold if engine.name == "ccr" else -1
+    summary = _ReviewSummary(forge, pr) if route_threshold >= 0 and forge is not None and pr is not None else None
+
+    def accept_stats(files: int, lines: int) -> None:
+        nonlocal route_threshold
+        if route_threshold >= 0:
+            route_threshold = min(base_threshold + (files >= 20 or lines >= 800), len(_SEVERITIES) - 1)
+            logging.getLogger(__name__).info(
+                "Review routing files=%d changed_lines=%d threshold=%s", files, lines, _SEVERITIES[route_threshold],
+            )
 
     def accept_finding(comment: dict) -> None:
         """Persist and publish one ready Finding without waiting for the run summary."""
-        nonlocal inline_posted
+        nonlocal inline_posted, inline_attempts
         key = _finding_key(comment)
         if key in seen:
             return
@@ -430,7 +488,16 @@ def main(argv: list[str]) -> int:
         fp = (comment.get("fingerprint") or "").strip()
         if not fp or fp not in suppressed:
             publish_comments.append(comment)
-            if len(publish_comments) <= _MAX_COMMENT_FINDINGS:
+            severity = comment.get("severity")
+            routed = severity in _SEVERITIES[:route_threshold + 1]
+            if routed:
+                fallback.append(comment)
+                if summary is not None:
+                    summary.publish(_format_comment(
+                        fallback, 0, range_label, sha, inline_posted=inline_posted, status="running", full=True,
+                    ))
+            elif route_threshold >= 0 or inline_attempts < _MAX_COMMENT_FINDINGS:
+                inline_attempts += 1
                 try:
                     posted, unanchored = _post_inline(forge, pr, [comment], sha)
                     inline_posted += posted
@@ -465,6 +532,7 @@ def main(argv: list[str]) -> int:
             repo, f"origin/{target}", sha, background, history_path,
             biz_id=_biz_id(pull_request),
             on_finding=accept_finding,
+            on_stats=accept_stats,
         )
     finally:
         if history_path:
@@ -494,9 +562,10 @@ def main(argv: list[str]) -> int:
                              else "clean — MR comment skipped")
         )
     else:
-        posted = _post(forge, pr, _format_comment(fallback, result.failed, range_label, sha, result.models,
-                                                  result.cost_sec, tool_label, inline_posted,
-                                                  status=result.status, warnings=result.warnings))
+        body = _format_comment(fallback, result.failed, range_label, sha, result.models,
+                               result.cost_sec, tool_label, inline_posted,
+                               status=result.status, warnings=result.warnings, full=route_threshold >= 0)
+        posted = summary.publish(body) if summary is not None else _post(forge, pr, body)
     _write(repo, branch, status=result.status, reviewed_sha=sha, comments=comments,
            count=len(comments), failed=result.failed, warnings=result.warnings, warning_counts=counts, message=result.message,
            cost_sec=result.cost_sec, tool_version=result.tool_version, session_id=result.session_id,

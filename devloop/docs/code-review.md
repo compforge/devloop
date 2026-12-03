@@ -62,11 +62,15 @@ run_review（后台、独立进程）：**启动即冻结 (branch, sha)**（见�
    → 经 forge.list_comments 拉当前 PR/MR 全部 comments，临时序列化为输入
    → CCR review --from origin/<target> --to <冻结的 sha> --background <ctx> --format jsonl [--history <feed>]
      （CCR 额外接收 `--biz-id <forge>:<repository>#<number>`，只用于 session 关联与观测）
-   → 每收到一个通过 Trial 的 finding：增量写 .devloop/review.json；若分支有开放 MR，立即发独立 Comment
-     → line-level 行锚 →（失败）文件锚；file-level 直接文件锚
+   → 每收到一个通过 Trial 的 finding：增量写 .devloop/review.json；若分支有开放 MR，按 severity 发布
+     → 高于阈值：line-level 行锚 →（失败）文件锚；file-level 直接文件锚
      →（锚点失败）无锚 Comment →（仍失败）回落汇总评论（forge.create_comment）
+     → 等于或低于阈值：创建或更新本轮普通汇总评论
    → run_finished：用最终 summary/warnings 收口 review.json 和汇总评论
 下一轮：userprompt 注入读 review.json → 上下文出现 `Review: …`（含 mr_comment 状态）
+```
+
+CCR 的 finding 按 `review.route_severity_below` 分流，默认 `medium`。发布器收到 `review_stats`（也接受旧版 `review_scope`）后，若选中的 diff 达到 20 个文件或增删 800 行，就将阈值上调一级，最高为 `critical`。`off` 关闭分流。高于有效阈值的 finding 即时尝试行内发布，其余即时添加到本轮同一条普通评论。汇总条目展示原始 severity 和 `ccr:fp`，评审结束时在同一评论补上总耗时、模型和 warnings。新的 review run 各自拥有一条汇总，既有 finding 仍按 Forge 历史指纹去重。
 
 CCR 的 stdout JSONL 是调用方交付协议；Session JSONL 仍只是 CCR 内部可观测性事实源。devloop 不 tail
 Session 猜测哪些中间结论可发布。`finding` 事件已经完成 Trial、定位和持久化，因此可以立即发布；若整轮

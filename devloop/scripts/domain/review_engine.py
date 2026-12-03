@@ -104,7 +104,8 @@ class ReviewEngine(Protocol):
 
     def review(self, repo: str, from_ref: str, to_ref: str, background: str | None,
                history_path: str | None = None, biz_id: str | None = None,
-               on_finding: Callable[[dict], None] | None = None) -> ReviewResult:
+               on_finding: Callable[[dict], None] | None = None,
+               on_stats: Callable[[int, int], None] | None = None) -> ReviewResult:
         ...
 
 
@@ -132,7 +133,8 @@ class CcrEngine:
 
     def review(self, repo: str, from_ref: str, to_ref: str, background: str | None,
                history_path: str | None = None, biz_id: str | None = None,
-               on_finding: Callable[[dict], None] | None = None) -> ReviewResult:
+               on_finding: Callable[[dict], None] | None = None,
+               on_stats: Callable[[int, int], None] | None = None) -> ReviewResult:
         cmd = ["ccr", "review", "--from", from_ref, "--to", to_ref, "--format", "jsonl", "--repo", repo]
         if background:
             cmd += ["--background", background]
@@ -178,6 +180,13 @@ class CcrEngine:
                     if event_type == "run_started":
                         session_path = event.get("session_path") or ""
                         session_id = event.get("session_id") or ""
+                    elif event_type in {"review_stats", "review_scope"} and on_stats is not None:
+                        stats = event.get("stats") if event_type == "review_stats" else event.get("scope")
+                        if isinstance(stats, dict):
+                            file_count = stats.get("file_count" if event_type == "review_stats" else "files")
+                            changed_lines = stats.get("changed_lines")
+                            if type(file_count) is int and type(changed_lines) is int and min(file_count, changed_lines) >= 0:
+                                on_stats(file_count, changed_lines)
                     elif event_type == "finding" and isinstance(event.get("finding"), dict):
                         finding = _attach_finding_ready_time([event["finding"]], session_path)[0]
                         streamed.append(finding)
@@ -314,7 +323,8 @@ class OcrEngine:
 
     def review(self, repo: str, from_ref: str, to_ref: str, background: str | None,
                history_path: str | None = None, biz_id: str | None = None,
-               on_finding: Callable[[dict], None] | None = None) -> ReviewResult:
+               on_finding: Callable[[dict], None] | None = None,
+               on_stats: Callable[[int, int], None] | None = None) -> ReviewResult:
         # history_path / biz_id ignored: both are ccr-only protocol extensions.
         cmd = ["ocr", "review", "--from", from_ref, "--to", to_ref, "--format", "json", "--repo", repo]
         if background:

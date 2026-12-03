@@ -1,7 +1,8 @@
 {
   "workspaces": [],
   "review": {
-    "tool": "ccr"
+    "tool": "ccr",
+    "route_severity_below": "medium"
   },
   "lifecycle": {
     "default": {

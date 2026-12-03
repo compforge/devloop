@@ -171,5 +171,64 @@ def test_history_read_and_materialization_failures_are_visible():
     assert "pr=7" in logs.output[0] and "disk full" in logs.output[0]
 
 
+def test_large_review_streams_low_findings_to_one_summary():
+    rr = _load_script("run_review")
+    with TemporaryDirectory() as directory:
+        repo = str(make_repo(directory))
+        pr = PullRequest(7, state="open", source_branch="main", target_branch="main", sha="remote-tip")
+        forge = _FakeForge([pr])
+        updates = []
+        create = forge.create_comment
+
+        def update(number, comment_id, body):
+            updates.append((number, comment_id, body))
+            return comment(comment_id, body)
+
+        def run(*args, on_finding, on_stats, **kwargs):
+            on_stats(20, 799)
+            high = {"path": "a.py", "end_line": 3, "content": "first", "fingerprint": "h", "severity": "high"}
+            low = {"path": "b.py", "end_line": 4, "content": "second", "fingerprint": "l", "severity": "low"}
+            critical = {"path": "c.py", "end_line": 5, "content": "third", "fingerprint": "c", "severity": "critical"}
+            on_finding(high)
+            assert len(forge.posted) == 1
+            assert "high" in forge.posted[0][1] and "ccr:fp=h" in forge.posted[0][1]
+            on_finding(low)
+            assert len(updates) == 1
+            assert "ccr:fp=h" in updates[0][2] and "ccr:fp=l" in updates[0][2]
+            on_finding(critical)
+            assert "critical" in forge.diff_posted[0][3]
+            return rr.review_engine.ReviewResult(ok=True, comments=[high, low, critical], cost_sec=12)
+
+        engine = SimpleNamespace(name="ccr", available=lambda: True, configured=lambda repo: True, review=run)
+        with patch.object(rr.review_engine, "resolve", return_value=engine), \
+             patch.object(rr, "_open_mr", return_value=(forge, pr)), \
+             patch.object(forge, "create_comment", side_effect=create), \
+             patch.object(forge, "update_comment", side_effect=update):
+            assert rr.main(["--repo", repo]) == 0
+        assert len(forge.posted) == 1
+        assert [(number, comment_id) for number, comment_id, _ in updates] == [(7, "created"), (7, "created")]
+        assert "cost: 12s" in updates[-1][2]
+
+
+def test_summary_reuses_observed_comment_after_uncertain_create():
+    rr = _load_script("run_review")
+    pr = PullRequest(7, state="open")
+    forge = _FakeForge([pr])
+    summary = rr._ReviewSummary(forge, pr)
+    persisted = []
+
+    def create(number, body):
+        persisted.append(comment("conversation:created", body))
+        raise ForgeOutcomeUnknown("response lost")
+
+    with patch.object(forge, "create_comment", side_effect=create) as create_call, \
+         patch.object(forge, "list_comments", return_value=persisted), \
+         patch.object(forge, "update_comment", side_effect=lambda n, cid, body: comment(cid, body)) as update_call:
+        summary.publish("first")
+        summary.publish("first and second")
+        create_call.assert_called_once()
+        update_call.assert_called_once_with(7, "conversation:created", summary.comment.body)
+
+
 if __name__ == "__main__":
     run_main(globals())

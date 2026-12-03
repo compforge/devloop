@@ -67,7 +67,7 @@ def test_review_result_lands_on_the_branch_it_reviewed():
         def configured(self, repo): return True
         def install_hint(self): return ""
         def review(self, repo, from_ref, to_ref, background, history_path=None, biz_id=None,
-                   on_finding=None):
+                   on_finding=None, on_stats=None):
             seen["to_ref"] = to_ref
             # 引擎跑到一半，checkout 被切走——这正是真实场景（人/agent 去开下一条 PR 了）
             _git(repo, "checkout", "-q", "main")
@@ -122,7 +122,7 @@ def test_run_review_posts_streamed_finding_before_engine_returns():
         def configured(self, repo): return True
         def install_hint(self): return ""
         def review(self, repo, from_ref, to_ref, background, history_path=None, biz_id=None,
-                   on_finding=None):
+                   on_finding=None, on_stats=None):
             assert from_ref == "origin/master", "review 应以开放 MR 的 target branch 为准"
             assert on_finding is not None
             on_finding(finding)
@@ -247,6 +247,10 @@ def test_ccr_engine_streams_finding_before_return():
         def __init__(self):
             self.stdout = io.StringIO("".join([
                 json.dumps({"type": "run_started", "session_id": "s-1"}) + "\n",
+                json.dumps({"type": "review_scope", "scope": {"files": 19, "changed_lines": 799}}) + "\n",
+                json.dumps({"type": "review_stats", "stats": {
+                    "file_count": 20, "changed_lines": 800, "unit_count": 29,
+                }}) + "\n",
                 json.dumps({"type": "finding", "finding": finding}) + "\n",
                 json.dumps({"type": "run_finished", "result": {
                     "status": "success", "comments": [finding],
@@ -260,13 +264,14 @@ def test_ccr_engine_streams_finding_before_return():
     try:
         result = re.CcrEngine().review(
             "/repo", "origin/main", "abc123", None,
-            on_finding=lambda item: observed.append(item),
+            on_finding=observed.append,
+            on_stats=lambda files, lines: observed.append((files, lines)),
         )
     finally:
         re.subprocess.Popen = original
 
     assert result.ok and result.comments == [finding]
-    assert observed == [finding]
+    assert observed == [(19, 799), (20, 800), finding]
 
 
 

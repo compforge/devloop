@@ -5,7 +5,7 @@
 ```
 
 Use the printed `checkout=<absolute path>` for every subsequent edit, check and commit.
-New work uses the primary checkout when available. Concurrent writers and unrelated local edits get a named linked worktree with Depot preparation. A requested branch already checked out resumes in place when available.
+New work uses the primary checkout when available. Concurrent writers and unrelated local edits get a named linked worktree for their session. A requested branch already checked out resumes in place when available.
 
 Creation starts from freshly fetched `origin/<target>` and claims the checkout for this session.
 Use `--base <ref>` for intentional stacking; the current checkout is not the default baseline.

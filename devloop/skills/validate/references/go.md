@@ -4,7 +4,7 @@
 
 Map `LINT_FILES` and `TEST_FILES` to unique owning packages. Never pass individual `_test.go`
 files to `go test`: doing so changes package compilation and can omit helpers and fixtures.
-Focused here means selected packages, including all their tests. Empty or unrecognized inputs
+By default, run all tests in each selected package. A Component may narrow test-only files to their top-level test names with an anchored `-run` filter while compiling the package. Shared helpers, TestMain and ambiguous inputs require the complete package. Empty or unrecognized inputs
 retain the full check; configuration/dependency changes require the appropriate broader scope.
 
 For a module using standard Go tools:

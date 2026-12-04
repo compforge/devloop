@@ -121,7 +121,7 @@ Use `repocli depot inspect --repo <checkout> --json` to observe dependency Bins;
 `--component <root>` selects a Component; shared workspace Bins are prepared once.
 Check per-Bin status/action/error and `cost.phases`. `present` is unverified and preserved;
 failed/unknown installation must not be treated as ready or automatically retried.
-Managed checkout calls prepare once and retains environment warnings. Validate does not install dependencies.
+Prepare the selected Components when their dependencies are needed. Validate does not install dependencies.
 
 ## Organization
 

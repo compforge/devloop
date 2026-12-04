@@ -91,7 +91,7 @@ review 的 PR 列表和正文通过 CLI 查询；分支关联、评论、readine
 
 Python workflow 不设 `scripts/lib` 中转层。命令参数与有界 CLI 协议解码归 `scripts/command.py`；配置继承、
 保护分支和 review 引擎归 `scripts/domain`；AGENTS 解析归 `domain/context/agents.py`；
-依赖准备时机归 `domain/worktree.py`，Component 验收与路径约束归 `domain/repo_layout.py`。
+checkout 创建归 `domain/worktree.py`，Component 验收与路径约束归 `domain/repo_layout.py`。
 通用 Git 查询与结果直接使用 RepoKit，不经 devloop 重导出。
 
 RepoKit 在 PR 写操作后维护本地资源。全局 `clean` 扫描 RepoKit home 的登记仓库，回收过期缓存并
@@ -101,7 +101,7 @@ devloop 没有 after_success 清理回调、周期 task、monitor 注册或 Harn
 用户要求清理时，AI 按 monitor skill 直接执行 CLI；纯状态查询不清理。
 
 managed worktree 的任务名称、branch、目标基线、任务/session 归属及依赖准备时机由 devloop 决定。
-RepoKit 通过 `repocli worktree ensure --prepare` 完成路径解析、创建、恢复、复用核验、登记及依赖准备。
+RepoKit 通过 `repocli worktree ensure` 完成路径解析、创建、恢复、复用核验和登记。
 操作与结果判断见 [worktree](../skills/git-ops/references/worktree.md)。
 
 ### 组织事实与状态归属

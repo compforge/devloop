@@ -5,7 +5,7 @@ description: Use to validate changes before publishing, set up Makefile checks, 
 
 ## Validate a change
 
-Prepare dependencies using the project's setup instructions. From the repository root, run
+When a check needs dependencies, prepare its Component with `repocli depot prepare --repo <checkout> --component <root>`. Repeat `--component` for multiple roots. From the repository root, run
 `repocli validate`. It runs lint and unit tests for the changes on your branch. Repocli selects
 affected files and falls back to a full Component check when it cannot determine the scope.
 

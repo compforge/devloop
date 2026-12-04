@@ -1,8 +1,6 @@
 """Managed git worktree lifecycle used by the explicit worktree helper.
 
-RepoKit selects the checkout path from the requested repository and name. Keeping creation,
-reuse and dependency preparation behind this module prevents callers from
-reproducing only the visible ``git worktree add`` step and skipping lifecycle policy.
+RepoKit selects the checkout path from the requested repository and name. This workflow creates or resumes the checkout and confirms its writer.
 """
 from __future__ import annotations
 
@@ -31,9 +29,9 @@ def exclude_managed_path(primary_root: str, path: Path) -> None:
 
 
 def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base: str | None = None) -> tuple[str | None, str]:
-    """Choose task naming and preparation policy over RepoKit checkout placement and lifecycle.
+    """Claim a checkout for the selected task.
 
-    +spec=Only a confirmed matching CLI result authorizes preparation; failure/unknown never falls back to SDK mutation.
+    +spec=Creating or resuming a checkout does not prepare dependencies before the task selects a Component.
     +link=component://devloop/skills/git-ops/references/worktree.md#dependency-preparation
     """
     branch = branch or f"worktree-{tag}"
@@ -51,11 +49,11 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
             if destination.is_dir() and session.foreign_owner(destination, identity.session_id, harness=identity.harness):
                 return None, f"worktree already has a writer: {destination}"
         envelope = _repocli(repo_dir, ("worktree", "ensure"), [
-            tag, "--branch", branch, "--base", base.removeprefix("origin/"), *remote, "--prepare", *writer,
+            tag, "--branch", branch, "--base", base.removeprefix("origin/"), *remote, *writer,
         ], timeout=720)
         if envelope["outcome"] not in {"succeeded", "partial"}:
             error = envelope.get("error")
-            detail = error.get("message") if isinstance(error, dict) else None
+            detail = (error.get("hint") or error.get("message")) if isinstance(error, dict) else None
             return None, f"worktree ensure {envelope['outcome']}: {detail or 'inspect the CLI result before retrying'}"
         data = envelope.get("data")
         if not isinstance(data, dict) or data.get("name") != tag:
@@ -65,22 +63,17 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
         checkout = data.get("checkout")
         if not isinstance(checkout, str) or not Path(checkout).is_absolute():
             raise ValueError("invalid checkout path")
-        data = worktree_result(envelope, Path(checkout), branch, prepared=True)
+        data = worktree_result(envelope, Path(checkout), branch)
         diagnostics = data["diagnostics"]
         warnings = [d["message"] for d in diagnostics]
         checkout = data["checkout"]
-        preparation = data.get("preparation")
-        if not data["ready"]:
-            error = envelope.get("error") or {}
-            warnings.append(error.get("message") or "dependencies are not verified ready; inspect preparation bins")
-            for bin in preparation.get("bins", []):
-                if bin.get("status") != "ready":
-                    reason = (bin.get("error") or {}).get("message") or bin.get("reason") or bin.get("status")
-                    warnings.append(f"{bin.get('path')}: {reason}; {bin.get('stderr', '')}".strip())
+        error = envelope.get("error") or {}
+        if detail := error.get("hint") or error.get("message"):
+            warnings.append(detail)
         message = {"created": f"created worktree from {'refreshed ' if remote else ''}{base}",
                    "resumed": "reused existing branch", "reused": "reused existing worktree"}[data["action"]]
         if warnings:
-            message += "; environment warning: " + " | ".join(warnings)
+            message += "; checkout warning: " + " | ".join(warnings)
         return checkout, message
     except (OSError, ValueError, KeyError, TypeError, AttributeError,
             subprocess.SubprocessError) as error:

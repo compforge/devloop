@@ -53,7 +53,7 @@ def _add_external_worktree(repo: str, tag: str) -> str:
 def _ensure_report(action="created", **fields):
     return {"schemaVersion": "1.0", "command": "repocli worktree ensure", "outcome": "succeeded",
             "data": {"name": "topic", "checkout": str(Path("/repo/.worktrees/topic").resolve()), "branch": "worktree-topic",
-                     "headSha": "a" * 40, "confirmed": True, "action": action, "diagnostics": [], "preparation": {"complete": True, "bins": []}, "ready": True, **fields}}
+                     "headSha": "a" * 40, "confirmed": True, "action": action, "diagnostics": [], "ready": False, **fields}}
 
 
 def test_creation_resume_and_reuse_delegate_identity_to_repocli():
@@ -69,7 +69,7 @@ def test_creation_resume_and_reuse_delegate_identity_to_repocli():
         repo, operation, arguments = run.call_args.args
         assert repo == "/repo" and operation == ("worktree", "ensure")
         assert arguments == ["topic", "--branch", "worktree-topic",
-                             "--base", "main", "--remote", "origin", "--prepare"]
+                             "--base", "main", "--remote", "origin"]
         assert run.call_args.kwargs["timeout"] == 720
 
 
@@ -95,27 +95,16 @@ def test_mismatching_or_unconfirmed_reports_never_authorize_preparation():
         assert path is None and "unavailable" in message
 
 
-def test_observation_and_environment_warnings_preserve_confirmed_checkout():
-    # +case=Partial preparation preserves the checkout and each failed bin's path and diagnostic.
-    report = _ensure_report(ready=False,
-        diagnostics=[{"code": "state.observation_unavailable", "message": "metadata unavailable"}],
-        preparation={"complete": False, "bins": [
-            {"path": "node_modules", "status": "missing", "error": {"message": "registry unavailable"}, "stderr": "connection reset"},
-            {"path": ".venv", "status": "missing", "reason": "lockfile missing", "stderr": "inspect uv.lock"},
-            {"path": "cache", "status": "unknown", "error": None},
-            {"path": "ready-output", "status": "ready"},
-        ]})
-    report.update(outcome="partial", error={"message": "preparation incomplete"})
+def test_partial_checkout_preserves_diagnostic_and_repocli_hint():
+    report = _ensure_report(diagnostics=[{"code": "state.observation_unavailable", "message": "metadata unavailable"}])
+    report.update(outcome="partial", error={"message": "observation failed", "hint": "inspect checkout registration"})
     with (patch.object(worktree, "primary", return_value="/primary"),
           patch.object(worktree.session, "current_identity", return_value=worktree.session.SessionIdentity("unknown", "")),
           patch.object(worktree.git_policy, "local_default_target", return_value="main"),
           patch.object(worktree, "_repocli", return_value=report) as invoke):
         path, message = worktree.create_or_reuse("/repo", "topic")
     assert path == str(Path("/repo/.worktrees/topic").resolve())
-    for detail in ("metadata unavailable", "preparation incomplete", "node_modules: registry unavailable",
-                   "connection reset", ".venv: lockfile missing", "inspect uv.lock", "cache: unknown"):
-        assert detail in message, message
-    assert "ready-output" not in message
+    assert "metadata unavailable" in message and "inspect checkout registration" in message
     assert invoke.call_count == 1
 
 

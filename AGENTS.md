@@ -12,14 +12,14 @@ devloop 托管聚焦开发者效率的 plugin 集合。本仓库**根层**只负
 
 - 多 plugin marketplace 的索引（`.claude-plugin/marketplace.json` 等）
 - 跨 plugin / 跨 CLI 的共用约定（`<PLUGIN_ROOT>` 占位、CLI-agnostic 共享路径布局）
-- 多 CLI 接入位置约定（Claude / Codex / DeepSeek Harness / opencode）
+- 多 CLI 接入位置约定（Claude / Codex / DeepSeek Harness / opencode / Antigravity）
 
 明确**不在本文档展开**的内容：
 
 - 具体 plugin 的设计动机、内部架构、hook 列表、状态文件、配置项 → 见对应 `<plugin>/README.md`
 - 整个工作流落地的方案记录（feature 矩阵、版本规划等）→ 见 plan 文档
 
-当前实施范围：`devloop` 支持 Claude Code、Codex、DeepSeek Harness 与 OpenCode V2。Claude/Codex 通过薄进程 hook adapter 接入；DSH bundle 同时挂载原生 Cordis adapter 并暴露包内 skills。四端共用 TypeScript Board、state、tool projection 与 policy。skill 调用的 Git/review 脚本继续使用 Python。OpenCode V2 通过 npm `./server` 入口加载原生 adapter，并注册同一组 skills；不依赖 marketplace 索引。
+当前实施范围：`devloop` 支持 Claude Code、Codex、DeepSeek Harness、OpenCode V2 与 Antigravity CLI。Claude、Codex 和 Antigravity 通过进程 hook adapter 接入；DSH bundle 同时挂载原生 Cordis adapter 并暴露包内 skills。各宿主共用 TypeScript Board、state、tool projection 与 policy。skill 调用的 Git/review 脚本继续使用 Python。OpenCode V2 通过 npm `./server` 入口加载原生 adapter，并注册同一组 skills；不依赖 marketplace 索引。
 
 ---
 

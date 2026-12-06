@@ -4,7 +4,7 @@
 
 **为 AI 编码管理一条受控的 PR/MR 开发生命周期。** 本仓库是跨 CLI 的 plugin marketplace；主力 plugin `devloop` 引导 Claude Code 和 Codex 完成进入 repo、基于 branch 开发、按受影响 Component 验证、commit/push 与创建 PR/MR，最终 merge 始终留给人。**GitHub（PR）与 GitLab（MR）都支持**，按 repo 的 origin 自动识别；`code-taste` 作为独立 skill-only plugin 提供架构、边界、命名与可维护性判断，`quality` 提供基于执行证据的项目质量评估 skill，`example` 保留为占位示例。
 
-> 当前支持 Claude Code 和 Codex。设计理念 / 架构见 [AGENTS.md](./AGENTS.md)，各 plugin 细节见各自目录的 README。
+> 当前支持 Claude Code、Codex、DeepSeek Harness、OpenCode V2 和 Antigravity CLI。设计理念 / 架构见 [AGENTS.md](./AGENTS.md)，各 plugin 细节见各自目录的 README。
 
 ## 开发生命周期
 

@@ -8,7 +8,7 @@ Do not replace these workflows with raw Git mutations or provider-specific API c
 Before invoking repocli, read [its result and recovery contract](../../references/repocli.md#command-results-and-recovery).
 
 `<PLUGIN_ROOT>` is the installed plugin directory: `${CLAUDE_PLUGIN_ROOT}` on Claude Code,
-`${PLUGIN_ROOT}` on Codex and OpenCode V2. Run Python entrypoints through
+`${PLUGIN_ROOT}` on Codex and OpenCode V2. On Antigravity, use the installed devloop path from `agy plugin list --json`. Run Python entrypoints through
 `<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/<name>.py` for their locked dependencies.
 
 ## Task boundaries

@@ -5,7 +5,6 @@ RepoKit selects the checkout path from the requested repository and name. This w
 from __future__ import annotations
 
 import logging
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -45,7 +44,7 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
         if not destination.exists():
             exclude_managed_path(root, destination)
         if identity.session_id:
-            writer = ["--owner", session.writer_id(identity.harness, identity.session_id), "--pid", str(os.getppid())]
+            writer = ["--owner", session.writer_id(identity.harness, identity.session_id), "--pid", str(session.writer_pid(identity.harness))]
             if destination.is_dir() and session.foreign_owner(destination, identity.session_id, harness=identity.harness):
                 return None, f"worktree already has a writer: {destination}"
         envelope = _repocli(repo_dir, ("worktree", "ensure"), [

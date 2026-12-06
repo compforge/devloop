@@ -34,7 +34,7 @@ AGENTS.md 是项目边界与 References 的**文字知识源**；`.devloop/*.jso
 **边界**：
 - 聚合 workspace 与单 repo 都是运行形态，workspace 可选；子项目从文件系统发现，手工 init 不是前置。
 - 只管 PR/MR 生命周期内的 repo/branch、开发入口和验证控制；**不做**问题发现与 trace、部署、通用 git 教学。
-- 当前支持 **Claude Code + Codex + DeepSeek Harness + OpenCode V2**。Claude/Codex 使用进程 hook adapter；DSH bundle 暴露包内 skills，并挂载原生 Cordis adapter。四端共用 TypeScript Board、状态、投影与 policy。各 Harness 不启动仓库清理扫描；用户请求定时任务时，由 Harness 调度 AI 调用 skill。
+- 当前支持 **Claude Code + Codex + DeepSeek Harness + OpenCode V2 + Antigravity CLI**。Claude、Codex 和 Antigravity 使用进程 hook adapter；DSH bundle 暴露包内 skills，并挂载原生 Cordis adapter。各宿主共用 TypeScript Board、状态、投影与 policy。各 Harness 不启动仓库清理扫描；用户请求定时任务时，由 Harness 调度 AI 调用 skill。
 
 ---
 
@@ -67,7 +67,7 @@ devloop/
 │   ├── hooks.json                 # Claude 事件注册
 │   ├── hooks.codex.json           # Codex 事件注册（含 SessionEnd + PostToolUse 刷新）
 │   ├── runtime.ts                 # Claude/Codex stdin/stdout executable
-│   ├── core/                      # Change→Target→Rule→Decision + 四端统一投影
+│   ├── core/                      # Change→Target→Rule→Decision + 各宿主统一投影
 │   ├── rules/index.ts             # 保护分支、owner、layer 等规则
 │   └── friction.ts                # guard deny → friction ledger adapter
 ├── scripts/                        # skill-owned Python workflow，不进入 Harness runtime
@@ -76,7 +76,7 @@ devloop/
 │   ├── domain/             #   workflow-private 策略与依赖准备编排
 │   └── tests/                      #   Python workflow 回归测试
 ├── commands/                       # slash：enter / gcam / gcamp / gcampr（validation 由 skill 指导显式执行）
-├── skills/                         # 四端共享：git-ops / gcam* / validate / review + 显式查询和清理指导
+├── skills/                         # 各宿主共享：git-ops / gcam* / validate / review + 显式查询和清理指导
 └── config/                         # config.example.json 模板；全局配置在 ~/.devloop/config.json，repo/workspace 可在 .devloop/config.json 就近覆盖
 ```
 

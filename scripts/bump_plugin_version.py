@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Bump version across CLI manifests and an optional npm package.
 
-Keeps <plugin>/.{claude,codex,opencode}-plugin/plugin.json, package.json, and
-package-lock.json on one version. Designed for `make bump-version PLUGIN=<name>`.
+Keeps each plugin's host manifests, package.json, and package-lock.json on one version. Designed for `make bump-version PLUGIN=<name>`.
 
 Usage:
     bump_plugin_version.py --plugin <name> [--level patch|minor|major]
@@ -20,6 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_RELS = (
     ".claude-plugin/plugin.json",
     ".codex-plugin/plugin.json",
+    ".antigravity-plugin/plugin.json",
     ".opencode/plugin.json",
 )
 PACKAGE_REL = "package.json"

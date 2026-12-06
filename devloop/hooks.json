@@ -1,0 +1,49 @@
+{
+  "devloop": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "env DEVLOOP_HARNESS=antigravity node ./dist/hooks/runtime.js",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "env DEVLOOP_HARNESS=antigravity node ./dist/hooks/runtime.js",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "env DEVLOOP_HARNESS=antigravity node ./dist/hooks/runtime.js",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env DEVLOOP_HARNESS=antigravity node ./dist/hooks/runtime.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env DEVLOOP_HARNESS=antigravity node ./dist/hooks/runtime.js",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

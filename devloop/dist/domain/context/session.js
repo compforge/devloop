@@ -11,6 +11,9 @@ export function identityFromEnvironment() {
         return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
     if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID)
         return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
+    const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
+    if (antigravity)
+        return { harness: "antigravity", sessionId: antigravity };
     const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
     if (codex)
         return { harness: "codex", sessionId: codex };
@@ -85,7 +88,13 @@ export function anyActiveOwner(repo, at = now()) {
     const [harness = "unknown", ...parts] = owner.split(":");
     return { harness, session_id: parts.join(":") || owner, branch: currentBranch(repo) ?? "", pid };
 }
-export function acquireOwner(repo, identity, _branch = "", at = now(), pid = identity.harness === "opencode" ? process.pid : process.ppid) {
+function writerPid(harness) {
+    // The Antigravity hook subprocess has no documented session-lifetime PID.
+    if (harness === "antigravity")
+        return 0;
+    return harness === "opencode" ? process.pid : process.ppid;
+}
+export function acquireOwner(repo, identity, _branch = "", at = now(), pid = writerPid(identity.harness)) {
     if (!identity.sessionId)
         return !anyActiveOwner(repo, at);
     const harness = safeHarness(identity.harness);

@@ -5,7 +5,7 @@ export interface HarnessToolInput {
   readonly toolName: string;
   readonly toolInput: Record<string, unknown>;
   readonly cwd: string;
-  readonly harness: "claude" | "codex" | "dsh" | "opencode";
+  readonly harness: "claude" | "codex" | "dsh" | "opencode" | "antigravity";
 }
 
 const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor", "apply_patch"]);

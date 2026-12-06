@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { afterCompact, afterCwdChanged, afterFileChanged, afterTool, endSession, recordToolCall, sessionStartOutput, userPromptOutput } from "../adapters/process-hooks.js";
+import { runAntigravityHook } from "../adapters/antigravity/index.js";
 import { claudeProcessAdapter } from "../adapters/claude/index.js";
 import { codexProcessAdapter } from "../adapters/codex/index.js";
 import type { HookPayload, ProcessHookAdapter } from "../adapters/hook-payload.js";
@@ -28,8 +29,11 @@ async function run(payload: HookPayload, adapter: ProcessHookAdapter): Promise<R
 
 try {
   const payload = readPayload();
-  const adapter = process.env.DEVLOOP_HARNESS === "codex" ? codexProcessAdapter : claudeProcessAdapter;
-  process.stdout.write(JSON.stringify(await run(payload, adapter)));
+  const harness = process.env.DEVLOOP_HARNESS;
+  const output = harness === "antigravity"
+    ? await runAntigravityHook(payload)
+    : await run(payload, harness === "codex" ? codexProcessAdapter : claudeProcessAdapter);
+  process.stdout.write(JSON.stringify(output));
 } catch {
   // Process hooks are policy adapters: runtime defects must fail open.
   process.stdout.write("{}");

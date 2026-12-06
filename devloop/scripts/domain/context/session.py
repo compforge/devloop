@@ -54,6 +54,8 @@ class SessionIdentity:
             return cls("opencode", os.environ["DEVLOOP_SESSION_ID"])
         if os.environ.get("DSH_SHELL") == "1" and os.environ.get("DSH_SESSION_ID"):
             return cls("dsh", os.environ["DSH_SESSION_ID"])
+        if conversation_id := os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
+            return cls("antigravity", conversation_id)
         # Codex exports the stable thread id to model-run commands. Keep
         # CODEX_SESSION_ID as a compatibility fallback for older runtimes.
         codex_id = (
@@ -362,6 +364,11 @@ def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bo
     return result["action"] == "released" or legacy
 
 
+def writer_pid(harness: str) -> int:
+    """Use an expiry-based writer for Antigravity's short-lived shell processes."""
+    return 0 if harness == "antigravity" else os.getppid()
+
+
 def acquire(repo: str | Path, session_id: str, branch: str, *, harness: str = "claude",
             pid: int | None = None, now: float | None = None) -> bool:
     if not session_id:
@@ -370,7 +377,7 @@ def acquire(repo: str | Path, session_id: str, branch: str, *, harness: str = "c
     if legacy and (legacy.get("session_id"), legacy.get("harness")) != (session_id, _harness_name(harness)):
         return False
     owner = writer_id(harness, session_id)
-    data = _writer(repo, "claim", ["--owner", owner, "--pid", str(os.getppid() if pid is None else pid)])
+    data = _writer(repo, "claim", ["--owner", owner, "--pid", str(writer_pid(harness) if pid is None else pid)])
     if data["action"] == "busy":
         return False
     if data["action"] != "claimed" or (data.get("writer") or {}).get("owner") != owner:

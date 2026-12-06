@@ -13511,6 +13511,8 @@ var OWNER_TTL_SECONDS = 1800;
 function identityFromEnvironment() {
   if (process.env.DEVLOOP_HARNESS === "opencode" && process.env.DEVLOOP_SESSION_ID) return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
   if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
+  const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
+  if (antigravity) return { harness: "antigravity", sessionId: antigravity };
   const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
   if (codex) return { harness: "codex", sessionId: codex };
   if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
@@ -13575,7 +13577,11 @@ function anyActiveOwner(repo, at = now()) {
   const [harness = "unknown", ...parts] = owner2.split(":");
   return { harness, session_id: parts.join(":") || owner2, branch: currentBranch(repo) ?? "", pid };
 }
-function acquireOwner(repo, identity2, _branch = "", at = now(), pid = identity2.harness === "opencode" ? process.pid : process.ppid) {
+function writerPid(harness) {
+  if (harness === "antigravity") return 0;
+  return harness === "opencode" ? process.pid : process.ppid;
+}
+function acquireOwner(repo, identity2, _branch = "", at = now(), pid = writerPid(identity2.harness)) {
   if (!identity2.sessionId) return !anyActiveOwner(repo, at);
   const harness = safeHarness(identity2.harness);
   const legacy = legacyOwner(repo, at);
@@ -14171,11 +14177,11 @@ var Board = class _Board {
     return { schemaVersion: 1, notes: Object.fromEntries([...this.entries].map(([id, note]) => [id, { scope: note.scope, full: textOf(note.full), queue: note.queue.map(textOf) }])) };
   }
   static restore(value) {
-    const object8 = (entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry);
-    if (!object8(value) || value.schemaVersion !== 1 || !object8(value.notes)) throw new Error("Invalid Board snapshot");
+    const object9 = (entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry);
+    if (!object9(value) || value.schemaVersion !== 1 || !object9(value.notes)) throw new Error("Invalid Board snapshot");
     const board = new _Board();
     for (const [id, note] of Object.entries(value.notes)) {
-      if (!object8(note) || !SCOPES.includes(note.scope) || typeof note.full !== "string" || !Array.isArray(note.queue) || !note.queue.every((item) => typeof item === "string")) throw new Error(`Invalid Board note: ${id}`);
+      if (!object9(note) || !SCOPES.includes(note.scope) || typeof note.full !== "string" || !Array.isArray(note.queue) || !note.queue.every((item) => typeof item === "string")) throw new Error(`Invalid Board note: ${id}`);
       board.entries.set(id, { id, scope: note.scope, full: note.full, queue: [...note.queue] });
     }
     return board;
@@ -15147,15 +15153,26 @@ async function endSession(payload, harness) {
     await new BoardStore({ harness, sessionId: sessionId(payload) || identityFromEnvironment().sessionId || "anon" }).clear();
   } catch {
   }
-  const direct = findGitRoot(cwd(payload));
-  const workspace = findContainingWorkspace(cwd(payload)) ?? (direct ? findContainingWorkspace(direct) : void 0);
-  if (workspace) clearActiveRepo(workspace, sessionId(payload));
+  releaseSessionOwners(payload, harness, { ending: true });
+}
+function releaseSessionOwners(payload, harness, { locations = [], ending = false } = {}) {
+  const directory = cwd(payload);
+  const direct = findGitRoot(directory);
+  const workspace = findContainingWorkspace(directory) ?? (direct ? findContainingWorkspace(direct) : void 0);
+  if (ending && workspace) clearActiveRepo(workspace, sessionId(payload));
   const candidates = /* @__PURE__ */ new Set();
   if (direct) candidates.add(direct);
   const workspaceContext = workspace ? WorkspaceContext.load(workspace) ?? WorkspaceContext.refresh(workspace) : void 0;
   for (const project of workspaceContext?.subprojects ?? []) {
     const repo = findGitRoot(project.path);
     if (repo) candidates.add(repo);
+  }
+  for (const location2 of locations) {
+    try {
+      const repo = findGitRoot(location2);
+      if (repo) candidates.add(repo);
+    } catch {
+    }
   }
   for (const repo of [...candidates]) {
     try {
@@ -15170,6 +15187,76 @@ async function endSession(payload, harness) {
       console.warn("devloop checkout writer release failed", repo, String(error));
     }
   }
+}
+
+// adapters/antigravity/index.ts
+import { isAbsolute as isAbsolute6 } from "node:path";
+function object8(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function absolutePath(value) {
+  return typeof value === "string" && isAbsolute6(value);
+}
+function projectCall(input, call) {
+  const args = object8(call.args);
+  const tool = call.name;
+  const command2 = tool === "run_command";
+  const toolName = command2 ? "shell" : tool === "write_file" ? "write" : tool === "edit_file" ? "edit" : "";
+  return {
+    ...input,
+    tool_use_id: call.id,
+    tool_name: toolName,
+    tool_input: command2 ? { command: args.CommandLine } : { path: args.Path }
+  };
+}
+function recordActivity(payload) {
+  try {
+    recordToolCall(payload, "antigravity");
+  } catch {
+    console.warn("devloop Antigravity tool activity could not be recorded");
+  }
+}
+async function runAntigravityHook(input) {
+  const event = input.hookEventName;
+  const id = input.conversationId;
+  const directory = input.cwd;
+  const fallback = event === "PreToolUse" ? { decision: "allow" } : {};
+  if (typeof id !== "string" || !id.trim() || !absolutePath(directory)) return fallback;
+  const payload = { cwd: directory, session_id: id, hook_event_name: event };
+  if (event === "SessionStart" || event === "PreInvocation") {
+    const board = event === "SessionStart" ? (await initializeBoard(payload, "antigravity")).runtime : await BoardRuntime.resolve(directory, id, "antigravity");
+    const text5 = await board?.deliverPrompt(event === "SessionStart" ? "session_start" : "user_prompt");
+    return text5 ? { injectSteps: [{ systemMessage: { systemMessage: text5 } }] } : {};
+  }
+  if (event === "Stop") {
+    if (input.fullyIdle === true) {
+      const workspaces2 = Array.isArray(input.workspacePaths) ? input.workspacePaths.filter(absolutePath) : [];
+      releaseSessionOwners(payload, "antigravity", { locations: workspaces2 });
+    }
+    return {};
+  }
+  if (event !== "PreToolUse" && event !== "PostToolUse") return {};
+  const call = object8(input.toolCall);
+  const projected = projectCall(payload, call);
+  const toolName = projected.tool_name;
+  if (typeof toolName !== "string" || !toolName) return fallback;
+  if (event === "PreToolUse") {
+    recordActivity(projected);
+    const reason = await deniedReason({
+      harness: "antigravity",
+      cwd: directory,
+      toolName,
+      toolInput: { ...object8(projected.tool_input), session_id: id }
+    });
+    return reason ? { decision: "deny", reason } : fallback;
+  }
+  if (typeof input.error === "string" && input.error) {
+    recordActivity({ ...projected, hook_event_name: "PostToolUseFailure" });
+  } else if (object8(call.args).IsDaemon !== true) {
+    recordActivity(projected);
+    afterTool(projected, "antigravity");
+  }
+  return {};
 }
 
 // adapters/claude/index.ts
@@ -15205,8 +15292,9 @@ async function run(payload, adapter) {
 }
 try {
   const payload = readPayload();
-  const adapter = process.env.DEVLOOP_HARNESS === "codex" ? codexProcessAdapter : claudeProcessAdapter;
-  process.stdout.write(JSON.stringify(await run(payload, adapter)));
+  const harness = process.env.DEVLOOP_HARNESS;
+  const output = harness === "antigravity" ? await runAntigravityHook(payload) : await run(payload, harness === "codex" ? codexProcessAdapter : claudeProcessAdapter);
+  process.stdout.write(JSON.stringify(output));
 } catch {
   process.stdout.write("{}");
 }

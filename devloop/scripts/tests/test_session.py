@@ -38,5 +38,14 @@ def test_dsh_shell_claim_uses_native_session_identity():
         assert session.current_identity() == session.SessionIdentity("dsh", "native")
 
 
+def test_antigravity_shell_claim_uses_native_conversation_identity():
+    from unittest.mock import patch
+
+    with patch.dict(os.environ, {"ANTIGRAVITY_CONVERSATION_ID": "native", "CODEX_THREAD_ID": "parent"}, clear=True):
+        identity = session.current_identity()
+        assert identity == session.SessionIdentity("antigravity", "native")
+        assert session.writer_pid(identity.harness) == 0
+
+
 if __name__ == "__main__":
     run_main(globals())

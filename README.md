@@ -4,7 +4,7 @@
 
 **A controlled PR/MR development lifecycle for AI coding agents.**
 
-This repository is a cross-CLI plugin marketplace. Its flagship plugin, `devloop`, helps Claude Code, Codex, and DeepSeek Harness complete branch-based development without losing control of repository state, validation, Git mutations, or concurrent sessions.
+This repository is a cross-CLI plugin marketplace. Its flagship plugin, `devloop`, helps Claude Code, Codex, DeepSeek Harness, OpenCode V2, and Antigravity CLI complete branch-based development without losing control of repository state, validation, Git mutations, or concurrent sessions.
 
 The marketplace also distributes `code-taste`, a skill-only plugin for architecture, boundaries,
 naming, maintainability, documentation, and code review, plus `quality`, a skill-only plugin for

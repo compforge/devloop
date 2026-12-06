@@ -11,7 +11,7 @@ import { projectTool } from "../hooks/core/project.js";
 import type { HookHarness, HookPayload } from "./hook-payload.js";
 import { codexToolFailed } from "./codex/index.js";
 
-export type RuntimeHarness = HookHarness | "dsh" | "opencode";
+export type RuntimeHarness = HookHarness | "dsh" | "opencode" | "antigravity";
 
 function string(value: unknown): string { return typeof value === "string" ? value : ""; }
 function cwd(payload: HookPayload): string { return string(payload.cwd) || process.cwd(); }
@@ -142,14 +142,29 @@ export async function endSession(payload: HookPayload, harness: RuntimeHarness):
   // Board cleanup is cwd-independent and must not prevent owner release on storage failure.
   try { await new BoardStore({harness, sessionId:sessionId(payload) || identityFromEnvironment().sessionId || "anon"}).clear(); }
   catch { /* BoardStore has recorded the storage error. */ }
-  const direct = findGitRoot(cwd(payload));
-  const workspace = findContainingWorkspace(cwd(payload)) ?? (direct ? findContainingWorkspace(direct) : undefined);
-  if (workspace) clearActiveRepo(workspace, sessionId(payload));
+  releaseSessionOwners(payload, harness, { ending: true });
+}
+
+export function releaseSessionOwners(
+  payload: HookPayload,
+  harness: RuntimeHarness,
+  { locations = [], ending = false }: { locations?: readonly string[]; ending?: boolean } = {},
+): void {
+  const directory = cwd(payload);
+  const direct = findGitRoot(directory);
+  const workspace = findContainingWorkspace(directory) ?? (direct ? findContainingWorkspace(direct) : undefined);
+  if (ending && workspace) clearActiveRepo(workspace, sessionId(payload));
   const candidates = new Set<string>();
   if (direct) candidates.add(direct);
   const workspaceContext = workspace ? WorkspaceContext.load(workspace) ?? WorkspaceContext.refresh(workspace) : undefined;
   for (const project of workspaceContext?.subprojects ?? []) {
     const repo = findGitRoot(project.path); if (repo) candidates.add(repo);
+  }
+  for (const location of locations) {
+    try {
+      const repo = findGitRoot(location);
+      if (repo) candidates.add(repo);
+    } catch { /* Continue releasing owners in the remaining workspaces. */ }
   }
   for (const repo of [...candidates]) {
     // One unavailable repository must not prevent releasing the known session owners.

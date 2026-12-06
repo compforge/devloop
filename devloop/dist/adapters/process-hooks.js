@@ -157,9 +157,13 @@ export async function endSession(payload, harness) {
         await new BoardStore({ harness, sessionId: sessionId(payload) || identityFromEnvironment().sessionId || "anon" }).clear();
     }
     catch { /* BoardStore has recorded the storage error. */ }
-    const direct = findGitRoot(cwd(payload));
-    const workspace = findContainingWorkspace(cwd(payload)) ?? (direct ? findContainingWorkspace(direct) : undefined);
-    if (workspace)
+    releaseSessionOwners(payload, harness, { ending: true });
+}
+export function releaseSessionOwners(payload, harness, { locations = [], ending = false } = {}) {
+    const directory = cwd(payload);
+    const direct = findGitRoot(directory);
+    const workspace = findContainingWorkspace(directory) ?? (direct ? findContainingWorkspace(direct) : undefined);
+    if (ending && workspace)
         clearActiveRepo(workspace, sessionId(payload));
     const candidates = new Set();
     if (direct)
@@ -169,6 +173,14 @@ export async function endSession(payload, harness) {
         const repo = findGitRoot(project.path);
         if (repo)
             candidates.add(repo);
+    }
+    for (const location of locations) {
+        try {
+            const repo = findGitRoot(location);
+            if (repo)
+                candidates.add(repo);
+        }
+        catch { /* Continue releasing owners in the remaining workspaces. */ }
     }
     for (const repo of [...candidates]) {
         // One unavailable repository must not prevent releasing the known session owners.

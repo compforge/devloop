@@ -6,7 +6,7 @@
 enter repo → start branch → develop → explicit validate → commit → push → PR/MR → human merge
 ```
 
-它支持 GitHub PR 与 GitLab MR，Repository 身份和平台访问配置统一由 RepoKit 解析。当前可运行在 Claude Code、Codex、DeepSeek Harness（DSH）与 OpenCode V2。
+它支持 GitHub PR 与 GitLab MR，Repository 身份和平台访问配置统一由 RepoKit 解析。当前可运行在 Claude Code、Codex、DeepSeek Harness（DSH）、OpenCode V2 与 Antigravity CLI。
 
 ## 为什么需要 devloop
 
@@ -72,6 +72,18 @@ npx --yes @deepseek-ai/dsh@0.1.6-alpha.1 plugin --profile headless add @compforg
 源码试用：在本仓 `devloop/` 目录执行 `npm ci && npm run build`，再把该目录的绝对路径写入 `plugins`。原生 server adapter 自动注册共享 skills、Board 与工具守卫，支持 CodeMode 内部的工具调用；直接以自然语言或 skill 名触发 `gcampr`、`validate` 等流程。
 
 Board 在同一用户轮次的每次模型请求中保持可见。工具与脚本共用 opencode session 身份；执行终态释放 checkout owner，session 删除或 plugin 卸载清理 session 状态。前台 shell 按结构化退出码记录结果，后台 shell 的初次返回仅表示已启动。活动触发共享的一次性 PR/MR 对账，不保证空闲期间持续运行。
+
+### Antigravity CLI
+
+从仓库根目录校验并安装原生插件，然后在新会话运行 `/validate` 或 `/gcampr`。
+
+```console
+agy plugin validate ./devloop
+agy plugin install ./devloop
+```
+
+`/hooks` 可查看已加载的 hook。源码变更通过 `npm --prefix devloop run build` 更新插件使用的运行产物。
+接口映射和宿主验证范围见 [Antigravity adapter](docs/harness-adapters.md#antigravity)。
 
 安装后新开一个 session。
 

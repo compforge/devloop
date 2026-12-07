@@ -55,8 +55,12 @@ def _findings(forge, number: int, prog: str) -> list[review_feedback.Finding] | 
         return None
 
 
-def _finding_by_id(found: list[review_feedback.Finding], finding_id: str):
-    return next((finding for finding in found if finding.comment.id == finding_id), None)
+def _finding_by_id(found: list[review_feedback.Finding], finding_id: str, item_fp: str | None):
+    for finding in found:
+        expected_fp = finding.fp if finding.summary_location is not None else None
+        if finding.comment.id == finding_id and expected_fp == item_fp:
+            return finding
+    return None
 
 
 def cmd_status(ns) -> int:
@@ -109,14 +113,15 @@ def cmd_findings(ns) -> int:
         return 0
     for finding in found:
         comment = finding.comment
-        location = ""
+        location = finding.summary_location or ""
+        selector = f" --fp {finding.fp}" if finding.summary_location is not None else ""
         if comment.anchor:
             location = comment.anchor.path + (f":{comment.anchor.line}" if comment.anchor.line else "")
         print(
-            f"{comment.id}  [{finding.verdict or 'PENDING'}]  "
+            f"{comment.id}{selector}  [{finding.verdict or 'PENDING'}]  "
             f"{location or '?'}  ccr:fp={finding.fp}"
         )
-        body = (comment.body or "").strip().replace("\n", " ")
+        body = (finding.summary_text if selector else comment.body).strip().replace("\n", " ")
         print(f"    {body[:200]}")
     return 0
 
@@ -131,7 +136,7 @@ def cmd_label(ns) -> int:
     found = _findings(forge, number, "review label")
     if found is None:
         return 1
-    finding = _finding_by_id(found, ns.finding_id)
+    finding = _finding_by_id(found, ns.finding_id, ns.fp)
     if finding is None:
         print(
             f"review label: no published finding {ns.finding_id} on "
@@ -145,7 +150,7 @@ def cmd_label(ns) -> int:
             file=sys.stderr,
         )
         return 1
-    body = review_feedback.verdict_reply(ns.verdict, reason, target_id=finding.comment.id)
+    body = review_feedback.verdict_reply(ns.verdict, reason, target_id=finding.comment.id, item_fp=ns.fp)
     try:
         try:
             forge.reply_comment(number, finding.comment.id, body)
@@ -156,7 +161,7 @@ def cmd_label(ns) -> int:
         print(f"review label: {exc}", file=sys.stderr)
         return 1
     print(
-        f"labeled finding {ns.finding_id} as {ns.verdict} on "
+        f"labeled finding {ns.finding_id} ({finding.fp}) as {ns.verdict} on "
         f"{pr_label(forge.provider, number)}; discussion left unchanged"
     )
     return 0
@@ -168,7 +173,10 @@ def cmd_resolve(ns) -> int:
     found = _findings(forge, number, "review resolve")
     if found is None:
         return 1
-    finding = _finding_by_id(found, ns.finding_id)
+    if any(f.comment.id == ns.finding_id and f.summary_location is not None for f in found):
+        print("review resolve: summary entries are handled by Verdict; their shared comment stays open", file=sys.stderr)
+        return 1
+    finding = _finding_by_id(found, ns.finding_id, None)
     if finding is None:
         print(
             f"review resolve: no published finding {ns.finding_id} on "
@@ -247,6 +255,7 @@ def main(argv: list[str]) -> int:
     label = sub.add_parser("label", help="record a Finding Verdict without resolving its thread")
     label.add_argument("number", metavar="number|url")
     label.add_argument("finding_id", metavar="finding-id", help="from `review findings`")
+    label.add_argument("--fp", help="fingerprint of the entry in a summary comment")
     label.add_argument("verdict", choices=review_feedback.VERDICTS)
     label.add_argument("--reason", required=True)
     cli.add_repo_arg(label)

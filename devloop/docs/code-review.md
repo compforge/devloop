@@ -32,9 +32,7 @@ commit_flow 自动 detach 起后台 **review 引擎**（默认 [`ccr`](https://g
 - **finding 有 line-level 和 file-level 两级**:带行号的是 line-level（"这行漏判空"）,不带的
   是 file-level（"这文件缺测试"）——后者不是信息缺失,本来就没有哪一行可指,直接锚文件。
   line-level 锚不上时（最常见:context 行 finding,行不在当前 diff 里）先退一级到文件锚,
-  两级都锚不上再尝试无锚 Comment，仍不支持才进汇总。多这些层级的理由是
-  **可判定性**:独立 review comment 能持久化 Verdict,汇总里的 finding 只是一行文本、
-  没有独立 Comment ID,等于退出 ground truth 回收。
+  两级都锚不上再尝试无锚 Comment，仍不支持才进汇总。独立 thread 可跟随代码位置单独处理；汇总里的每项通过汇总 Comment ID 和 fingerprint 单独打标。
 - **单条 finding 展示自己的 ready time**：CCR Session JSONL 是时间事实源；devloop 按
   `hypothesis_id` / `origin_unit` 连接 Finding 与其 Unit ready point，在独立 thread 上展示
   `ready in …`。它表示该 Unit 从形成完毕到 Finding 可交付的端到端 latency，不把并发 Execution
@@ -268,10 +266,10 @@ review 才变。`status=skipped`（引擎/LLM 没配）不进注入,避免噪声
 
 Review 使用 RepoKit 平铺的 Comment CRUD，公开 Comment ID 同时用于读取、回复和 resolution；
 平台 thread/discussion 句柄归 Forge adapter。独立 finding 通过 `ccr:fp` 的 subscript footer
-识别，汇总里的列表项不作为独立打标目标。锚点引用本轮冻结的 reviewed revision。
+识别；汇总里的条目按发布时的标题或列表行提取 fingerprint。锚点引用本轮冻结的 reviewed revision。
 
-Verdict 评论保留 `ccr:label`，并以 `<!-- ccr:target=<base64url Comment ID> -->` 明确目标。
+Verdict 评论保留 `ccr:label`，并以 `<!-- ccr:target=<base64url Comment ID> -->` 明确目标。汇总项的 Verdict 另带 `<!-- ccr:item=<fingerprint> -->`，只作用于该条目。
 该关联优先于 `reply_to_id`，因为平台可能只保留所属会话的根评论。旧 Verdict 没有 target
 时使用 Forge 返回的结构父 ID；无效或已删除的显式目标不会回落到另一个评论。
 原生 reply 不受支持时，使用携带相同 target 的独立 PR comment。所有关联都能从远端重建，
-Home 清理不应丢失打标。resolution 只表达平台状态，不能推断认可或修复。
+Home 清理不应丢失打标。resolution 只表达平台状态。汇总项打标后共享评论保持打开。

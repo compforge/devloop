@@ -1,7 +1,9 @@
 """Public Comment identities and durable Verdict joins across Forge capabilities."""
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from dataclasses import asdict, replace
+from io import StringIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -54,11 +56,47 @@ def test_invalid_target_never_falls_back_to_structural_parent():
     assert feedback.findings([root, legacy])[0].verdict == "minor"
 
 
-def test_one_finding_summary_is_not_an_individual_target():
+def test_summary_verdict_survives_reload_and_keeps_siblings_pending():
+    """+case=Label one of nine summary items and reload eight pending items from Forge alone."""
+    rr, review = _load_script("run_review"), _load_script("review")
+    items = [{"path": f"src/{i}.py", "content": f"failure {i}", "fingerprint": f"fp{i}"} for i in range(9)]
+    summary = comment("note:summary", rr._format_comment(items, 0, "range", "sha", full=True))
+    individual = finding("note:other", "fp2")
+    comments = [summary]
+    forge = SimpleNamespace(provider="gitlab", list_comments=lambda number: list(comments))
+    with patch.object(review, "_forge_or_exit", return_value=forge), \
+         patch.object(forge, "reply_comment", create=True) as reply, \
+         patch.object(forge, "resolve_comment", create=True) as resolve:
+        def pending_selectors():
+            output = StringIO()
+            with redirect_stdout(output):
+                assert review.main(["findings", "7", "--pending"]) == 0
+            return [line.split("  [PENDING]")[0] for line in output.getvalue().splitlines() if "  [PENDING]" in line]
+
+        selectors = [f"{summary.id} --fp fp{i}" for i in range(9)]
+        assert pending_selectors() == selectors
+        assert review.main(["label", "7", summary.id, "minor", "--reason", "ambiguous"]) == 1
+        assert review.main(["label", "7", summary.id, "--fp", "fp2", "minor", "--reason", "confirmed"]) == 0
+        number, target, body = reply.call_args.args
+        assert (number, target) == (7, summary.id)
+        comments.append(comment("note:verdict", body))  # standalone reply, no structural parent
+        assert pending_selectors() == selectors[:2] + selectors[3:]
+        assert review.main(["label", "7", summary.id, "--fp", "fp2", "minor", "--reason", "again"]) == 1
+        assert review.main(["resolve", "7", summary.id, "--fixed"]) == 1
+        resolve.assert_not_called()
+        reply.assert_called_once()
+    assert feedback.findings(comments + [individual])[-1].pending
+    first = feedback.pending(comments)[0]
+    assert (first.summary_location, first.summary_text) == ("src/0.py", "failure 0")
+
+
+def test_compact_summary_and_comment_wide_verdict():
     rr = _load_script("run_review")
     body = rr._format_comment([{"path": "a.py", "content": "issue", "fingerprint": "one"}], 0, "r", "s")
-    assert feedback.findings([comment("conversation:summary", body)]) == []
-    assert feedback.findings([finding("conversation:individual", "one")])[0].pending
+    summary = comment("note:summary", body)
+    broad = comment("note:broad", feedback.verdict_reply("wrong", "legacy", target_id=summary.id))
+    [item] = feedback.pending([summary, broad])
+    assert (item.fp, item.summary_text) == ("one", "issue")
 
 
 def test_label_falls_back_only_when_reply_is_unsupported():

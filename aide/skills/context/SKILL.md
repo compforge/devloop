@@ -1,9 +1,9 @@
 ---
 name: context
-description: Consult Aide when a development task needs earlier decisions, related notes, or work progress across sessions and workspaces. Use when the user asks what was previously discussed, settled, or recorded in Aide.
+description: Look up prior decisions, notes, and work progress in Aide across sessions and workspaces. Consult Aide proactively when that context could guide a design or implementation choice, explain a constraint, or help resume ongoing work.
 ---
 
-Use `aidecli fs` to retrieve the specific context needed for the current question.
+Use `aidecli fs` to retrieve the specific context needed for the current task.
 
 - Discover available catalogs with `aidecli fs ls /`. Search topic content with `aidecli fs rg 'search text' /topics` or locate names with `aidecli fs find / --name '*pattern*'`. Choose paths from actual results. The current workspace places no restriction on reads.
 - Inspect the relevant branch with `tree PATH --depth 2` or `ls PATH`, then `read PATH`. A Topic's `README.md` holds its summary. Use `stat PATH` for metadata and link targets.

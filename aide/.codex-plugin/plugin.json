@@ -1,0 +1,13 @@
+{
+  "name": "aide",
+  "version": "0.1.0",
+  "description": "Consult Aide context and record user-facing Codex messages as Aide Inputs.",
+  "author": {"name": "compforge", "url": "https://github.com/compforge"},
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.codex.json",
+  "interface": {
+    "displayName": "Aide",
+    "shortDescription": "Read shared Aide context and capture conversations",
+    "category": "Developer Workflow"
+  }
+}

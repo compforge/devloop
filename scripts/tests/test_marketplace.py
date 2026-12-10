@@ -14,7 +14,7 @@ class MarketplaceTest(unittest.TestCase):
     def test_shipped_indexes(self):
         self.assertEqual(marketplace.check(ROOT), [])
 
-    def test_missing_plugin_and_index_divergence(self):
+    def test_missing_manifest_and_unlisted_host_plugin(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             for path in (".claude-plugin", ".agents/plugins"):
@@ -22,6 +22,9 @@ class MarketplaceTest(unittest.TestCase):
                 (root / path / "marketplace.json").write_text('{"plugins":[]}')
             self.assertEqual(marketplace.check(root), [])
             (root / ".claude-plugin/marketplace.json").write_text(json.dumps({"plugins": [{"name": "missing", "source": "./missing"}]}))
+            manifest = root / "single" / ".codex-plugin" / "plugin.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{"name":"single"}')
             failures = marketplace.check(root)
             self.assertTrue(any("missing manifest" in item for item in failures))
-            self.assertIn("Claude and Codex plugin indexes differ", failures)
+            self.assertIn(".agents/plugins: unlisted plugin single", failures)

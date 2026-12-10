@@ -30,6 +30,7 @@ test:
 	$(PYTHON) -m unittest discover -s scripts/tests
 check-all:
 	$(MAKE) lint test
+	$(MAKE) -C aide lint test
 	$(MAKE) -C quality lint test
 	$(MAKE) -C devloop lint test
 build:

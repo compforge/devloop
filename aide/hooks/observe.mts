@@ -1,10 +1,44 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, hostname, networkInterfaces, platform } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 
 const [mode, ...args] = process.argv.slice(2);
+const state = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'aide');
+
+/** @spec Concurrent hooks in this installation publish one identity, independent of workspace or hostname. */
+function installationId(): string {
+  const file = join(state, 'installation-id');
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if (errorCode(error) !== 'ENOENT') throw error;
+  }
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const id = randomUUID();
+  const candidate = file + '.' + id;
+  writeFileSync(candidate, id, { mode: 0o600 });
+  try {
+    linkSync(candidate, file);
+    return id;
+  } catch (error) {
+    if (errorCode(error) !== 'EEXIST') throw error;
+    return readFileSync(file, 'utf8');
+  } finally {
+    rmSync(candidate, { force: true });
+  }
+}
+
+function codexHost() {
+  const os = platform() === 'darwin' ? 'macos' : platform();
+  const name = hostname();
+  const id = installationId();
+  if (/^[a-zA-Z0-9._-]{1,253}$/.test(name)) return { installationId: id, os, hostname: name };
+  const ip = Object.values(networkInterfaces()).flat().find(address => address && !address.internal)?.address;
+  if (!ip) throw new Error('Codex host has no hostname or network address');
+  return { installationId: id, os, ip };
+}
 
 function hash(...parts: string[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -19,7 +53,7 @@ function workspaceFields(cwd: unknown) {
 }
 
 function markerFor(thread: string, turn: string) {
-  const dir = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'aide', 'turns');
+  const dir = join(state, 'turns');
   return { dir, file: join(dir, hash(thread, turn)) };
 }
 
@@ -30,7 +64,7 @@ function errorCode(error: unknown) {
 function submit(input: object) {
   const body = JSON.stringify(input);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = spawnSync('aidecli', ['input', 'submit', '--stdin'], {
+    const result = spawnSync('aidecli', ['input', 'submit', '--stdin', '--authenticated'], {
       input: body, encoding: 'utf8', timeout: 3000, stdio: ['pipe', 'ignore', 'pipe'],
     });
     if (result.status === 0) return;
@@ -76,7 +110,7 @@ function observe(event: Record<string, unknown>) {
   const text = prompt ? event.prompt : event['last-assistant-message'];
   if (typeof text === 'string' && text.trim()) {
     submit({
-      producer: 'codex', attention: 'deferred',
+      producer: 'codex', attention: 'deferred', codexHost: codexHost(),
       id: prompt ? randomUUID() : hash(thread, turn, 'final'),
       sender: prompt ? 'me' : 'codex', receiver: prompt ? 'codex' : 'me',
       relation: prompt ? 'sent' : 'received', text, ...workspace,

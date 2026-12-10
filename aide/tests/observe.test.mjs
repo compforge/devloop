@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ function fixture(t) {
   writeFileSync(log, '');
   writeFileSync(join(dir, 'aidecli'), `#!/usr/bin/env node
 const fs = require('node:fs');
-if (process.argv.slice(2).join(' ') !== 'input submit --stdin') process.exit(2);
+if (process.argv.slice(2).join(' ') !== 'input submit --stdin --authenticated') process.exit(2);
 fs.appendFileSync(process.env.INPUT_LOG, fs.readFileSync(0, 'utf8') + '\\n');
 if (fs.existsSync(process.env.INPUT_LOG + '.fail')) {
   fs.unlinkSync(process.env.INPUT_LOG + '.fail');
@@ -59,7 +59,10 @@ test('only top-level user text and completed final text are submitted with indep
   ]);
   assert.equal(new Set(events.map(e => e.id)).size, 3);
   for (const event of events) {
-    assert.deepEqual(Object.keys(event).sort(), ['attention','id','producer','receiver','relation','sender','text','topicKey','topicName']);
+    assert.deepEqual(Object.keys(event).sort(), ['attention','codexHost','id','producer','receiver','relation','sender','text','topicKey','topicName']);
+    assert.match(event.codexHost.installationId, /^[a-f0-9-]{36}$/);
+    assert.deepEqual(event.codexHost, { installationId: events[0].codexHost.installationId,
+      os: platform() === 'darwin' ? 'macos' : platform(), hostname: hostname() });
     assert.equal(event.topicKey, events[0].topicKey);
     assert.equal(event.topicName, 'workspace2');
     assert.equal(event.attention, 'deferred');

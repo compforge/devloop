@@ -27,7 +27,7 @@ The adapter forwards the original notification payload to that command. Restore 
 
 ## Using it
 
-Ask Codex to look up an earlier decision in Aide or invoke `aide:context`. The skill calls `aidecli fs` on demand. To inspect the currently visible catalogs, run `aidecli fs ls /`.
+Codex can consult Aide on its own when earlier work could inform the current task. You can also invoke `aide:context` to look up a specific decision or note. To inspect the currently visible catalogs, run `aidecli fs ls /`.
 
 The producer sends `me → codex` as `sent` and `codex → me` as `received`. Both Inputs have `attention: "deferred"` so Aide can batch these development records under the Topic policy. Install the Aide server and CLI with support for authenticated Codex host observations before upgrading the plugin. Each Input carries the plugin host OS and hostname (IP fallback). Aide links the existing Me and a Person named `codex-{os}-{hostname or IP}`. The installation ID in `$CODEX_HOME/aide/installation-id` is shared across workspaces and survives hostname changes. The plugin derives an opaque `topicKey` from the real workspace directory and uses its basename as the suggested Topic name. A local turn marker under `$CODEX_HOME/aide/turns` pairs the user-level notification with an active main-thread plugin hook. Aide receives the workspace key and display name. Session IDs, turn IDs and transcript paths stay local.
 

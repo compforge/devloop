@@ -1,8 +1,11 @@
 {
   "name": "aide",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Consult Aide context and record user-facing Codex messages as Aide Inputs.",
-  "author": {"name": "compforge", "url": "https://github.com/compforge"},
+  "author": {
+    "name": "compforge",
+    "url": "https://github.com/compforge"
+  },
   "skills": "./skills/",
   "hooks": "./hooks/hooks.codex.json",
   "interface": {

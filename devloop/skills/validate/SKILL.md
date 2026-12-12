@@ -5,12 +5,16 @@ description: Use to validate changes before publishing, set up Makefile checks, 
 
 ## Validate a change
 
-When a check needs dependencies, prepare its Component with `repocli depot prepare --repo <checkout> --component <root>`. Repeat `--component` for multiple roots. From the repository root, run
-`repocli validate`. It runs lint and unit tests for the changes on your branch. Repocli selects
-affected files and falls back to a full Component check when it cannot determine the scope.
+Run `repocli validate` (RepoKit 0.113.0+) from the repository root. It selects checks for the branch changes.
+Each Component's local Makefile supplies lint, test and build targets. A missing target
+is skipped. Do not repeat a successful build or substitute a parent Makefile.
+Use `--check` to select specific steps and `--full` for full coverage.
 
-Request a build when you need to verify that the code compiles or packages successfully.
-Request full checks when the task requires full coverage. Use `repocli validate --help` for options.
+If the scope is unclear, preview it with `repocli validate --plan`. Reuse a working
+environment. Only prepare dependencies required by a selected check, with
+`repocli depot prepare --repo <checkout> --component <root>`. Repeat `--component`
+for additional roots that need preparation. RepoKit uses the Component's `depot`
+target when available and otherwise selects a supported installer from project metadata.
 
 Before publishing, finish all edits and keep the checkout unchanged during validation. Read the
 result for each Component. Report which checks ran or were reused, what they covered, and any
@@ -24,7 +28,7 @@ Use the slowest step to decide [what to tune](references/spec.md#capacity-tuning
 
 A Component declares its checks in its own Makefile. Use the project's existing tools.
 `format` updates source files, `lint` checks them, and `test` runs unit tests independently of
-`build`. Add `build` when there is an artifact to compile or package. Lint, test and build can
+`build`. Declare `build` for deliverables such as a CLI or compiled SDK. Lint, test and build can
 run concurrently.
 
 See the [Makefile contract](references/spec.md) and the [Go](references/go.md),

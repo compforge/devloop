@@ -10,6 +10,9 @@ Component 直接投影 RepoKit 提供的 `tools`、`depot` 和独立 `toolEviden
 一个 Component 至多对应一个逻辑 Depot，Bin 的路径是 checkout 相对路径，workspace 成员可共享
 同一物理 Bin。目录回收后逻辑声明仍存在；发现、安装根解析、准备回执和验证复用归 RepoKit。
 
+选择 checkout、阅读和编辑代码时无需安装依赖。执行检查或启动服务前，优先使用现有环境。
+需要准备时，只为涉及的 Component 调用 `repocli depot prepare --component <root>`。
+RepoKit 优先使用本地 Makefile 的 `depot` target，缺少入口时按组件的包管理器和锁文件准备。
 RepoKit 通过依赖 Bin 的 witness 判定验证复用；依赖缺失时执行真实检查。
 Component 投影描述资源，回执解释、复用与目录回收由 RepoKit 负责。
 
@@ -30,7 +33,7 @@ Repository 逻辑、结果缓存、重试或第二套错误分类。
 
 验证计划、Makefile 执行、输入指纹、执行历史和复用判断均归 RepoKit。AI 在提交代码或提交 PR 前
 执行验证并检查 envelope 的 outcome、diagnostics，以及 `data` 的 passed、complete、inputsConsistent
-和各 Component/check 的范围与结果；format 后按新的内容执行 lint/test。
+和各 Component/check 的范围与结果；默认按本地 Makefile 选择 lint、test、build，缺少入口则跳过。显式 format 后重新规划。
 CLI 缺失或检查失败应明确报告，不能换一个执行器声称通过。验证是否足以交付由 skill 指导 AI 判断，
 commit/push 脚本不自动执行检查，也不消费验证记录作为门禁。
 
@@ -94,9 +97,11 @@ Python workflow 不设 `scripts/lib` 中转层。命令参数与有界 CLI 协�
 checkout 创建归 `domain/worktree.py`，Component 验收与路径约束归 `domain/repo_layout.py`。
 通用 Git 查询与结果直接使用 RepoKit，不经 devloop 重导出。
 
-RepoKit 在 PR 写操作后维护本地资源。全局 `clean` 扫描 RepoKit home 的登记仓库，回收过期缓存并
-保留轻量 checkout 登记；`worktree clean` 面向指定 clone，二者共用清理 service。数量阈值、merged 终态、
-旧 checkout 淘汰和依赖环境释放均由 RepoKit 管理；未知创建时间视为最旧，branch refs 保留。
+新任务优先使用空闲且干净的主 checkout。并发写入或主 checkout 有无关改动时使用独立 worktree。
+已有分支在原 checkout 继续。RepoKit 只在新增 checkout（`created`、`resumed`）时自动维护当前 clone，
+复用、准备依赖和 PR 写操作均不触发回收。按创建时间从新到旧，`max_prepared` 之外释放可回收的依赖和产物，
+`max_count` 之外删除符合条件的 worktree，保留分支。主 checkout 不占名额，活跃 writer 受保护。
+显式 `worktree clean` 面向指定 clone，全局 `clean` 还会扫描登记仓库并回收过期缓存。
 devloop 没有 after_success 清理回调、周期 task、monitor 注册或 Harness 活动触发的扫描进程。
 用户要求清理时，AI 按 monitor skill 直接执行 CLI；纯状态查询不清理。
 

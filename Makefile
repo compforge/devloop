@@ -4,13 +4,13 @@
 PYTHON ?= python3
 
 
-.PHONY: help format lint test build check-all typecheck bump-version
+.PHONY: help format lint test check-all typecheck bump-version
 
 help:
 	@echo "Targets:"
 	@echo "  test (marketplace indexes) / check-all (all Components)"
 	@echo "  format / lint"
-	@echo "  build"
+	@echo "  make -C devloop build"
 	@echo "  typecheck"
 	@echo "  bump-version PLUGIN=<name> [LEVEL=patch|minor|major]"
 	@echo "  bump-version PLUGIN=<name> VERSION=<x.y.z>"
@@ -33,8 +33,6 @@ check-all:
 	$(MAKE) -C aide lint test
 	$(MAKE) -C quality lint test
 	$(MAKE) -C devloop lint test
-build:
-	$(MAKE) -C devloop build
 
 typecheck:
 	npm --prefix devloop run typecheck

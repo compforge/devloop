@@ -1,8 +1,11 @@
 # Component validation contract
 
-The project declares literal targets in each Component's Makefile:
+The project declares literal targets in each Component's Makefile. Keep recipes local
+so checking one Component does not trigger sibling checks.
 
-- `format`: optional source normalization, explicitly requested before checks.
+- `depot`: optional dependency preparation for this Component. Without this target,
+  RepoKit uses the supported package manager and lockfile. A failed recipe is an error.
+- `format`, then `fmt`, then `fix`: optional source normalization, explicitly requested before checks.
 - `lint-ci`, then `lint`: static checks.
 - `test`, then `test-ci`, then `test-local`: behavior checks.
 - `build`: optional compilation, packaging and artifact checks. Only Components that need
@@ -17,8 +20,8 @@ whether recipes perform meaningful checks and their internal resource budgets.
 `LINT_FILES` and `TEST_FILES` are optional space-delimited Component-relative paths.
 An empty value must mean the complete check. Repocli selects focused inputs only
 when the corresponding variable is explicitly consumed and paths are representable.
-Deleted/reowned paths, missing filtering support or empty candidates for an affected
-Component fall back to full scope. Partial impact does not by itself force full scope.
+Incremental lint can fall back to a full Component check. Incremental tests require
+`TEST_FILES` and a direct selection. Use `--full` to run the whole suite.
 
 Format may consume `FORMAT_FILES` (existing recipes can use `LINT_FILES`),
 and build may consume `BUILD_FILES` for an explicit file selection. Impact-based builds remain full.
@@ -65,10 +68,10 @@ No additional tuning cache or persistent settings are required; retain the comma
 
 ## Execution and evidence
 
-`repocli format`, `lint`, `test` are independent. `validate` defaults to lint/test;
-`validate --check format,lint,test` finishes format before fresh planning and bounded parallel
+`repocli format`, `lint`, `test` are independent. `validate` defaults to lint, test and build.
+`--check` replaces this list. `validate --check format,lint,test,build` finishes format before fresh planning and bounded parallel
 checks. Failed format stops the round; absent optional format allows checks. Format-only
-success is never lint/test evidence. Dependencies must be prepared first.
+success is never lint/test evidence. Validation does not invoke `depot`.
 
 `lint`, `test` and `build` can run concurrently. Each requested build runs afresh and gets
 its own history record. Build covers the selected Component by default. An explicit file

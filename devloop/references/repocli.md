@@ -58,7 +58,7 @@ Require `data.confirmed=true`, matching name/branch and an absolute `data.checko
 action distinguishes `created`, `resumed` and `reused`. A new branch requires a successful remote refresh;
 existing branches/checkouts are never reset to the creation base. Diagnostics can retain a confirmed checkout
 with failed state publication. An unknown result needs inspection before retry; do not fall back to SDK mutation.
-Use `--prepare` to include Depot preparation in the same command. A confirmed checkout with incomplete
+Reserve `--prepare` for explicitly requested checkout-wide installation. A confirmed checkout with incomplete
 preparation is `partial` with `data.ready=false`; preserve it and inspect `data.preparation`. See [worktree workflow](../skills/git-ops/references/worktree.md).
 
 ## Branch creation
@@ -117,7 +117,7 @@ push. Devloop stores no rebase record and does not fall back to SDK mutations.
 ## Depot preparation
 
 Use `repocli depot inspect --repo <checkout> --json` to observe dependency Bins;
-`repocli depot prepare --repo <checkout> --timeout 10m --json` explicitly prepares them.
+`repocli depot prepare --repo <checkout> --component <root> --timeout 10m --json` prepares missing dependencies.
 `--component <root>` selects a Component; shared workspace Bins are prepared once.
 Check per-Bin status/action/error and `cost.phases`. `present` is unverified and preserved;
 failed/unknown installation must not be treated as ready or automatically retried.
@@ -147,9 +147,10 @@ state is still displayed. Environment preparation reports an inspection warning.
 
 ## Validation
 
-Use `repocli format/lint/test` independently or `repocli validate --check format,lint,test`
-for a combined round. `--base` selects impact-based checks; without it selected
-Components run full checks. `--plan` is read-only. The Go toolkit owns Makefile
+Use `repocli validate` for incremental lint, test and build with RepoKit 0.113.0+.
+`--base` supplies a comparison revision when needed. `--full` selects full scope.
+`--check format,lint,test,build` adds a formatting pass before replanning.
+`--plan` is read-only. The Go toolkit owns Makefile
 parsing, plans, bounded execution, Component/check fingerprints and result reuse.
 
 The AI selects validation scope and runs the CLI directly; commit hooks do not execute validation.

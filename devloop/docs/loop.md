@@ -9,7 +9,7 @@
 开发者在聚合工作区里转一个循环：
 
 ```
-enter 某子模块 → 提需求 → 开发 → 验证(lint/test) → commit/建 PR → 人工 merge → 下一轮
+enter 某子模块 → 提需求 → 开发 → 验证(lint/test/build) → commit/建 PR → 人工 merge → 下一轮
 ```
 
 devloop 的两个杠杆沿循环分布：**状态源 + Board**（软提示）覆盖循环的每一拍——状态源提供事实，Board 决定如何组织和投递，AI 动手前就知道相关现状；**硬拦截**只立在"没有合法例外"的位置——保护分支、失活分支、guest 共写。workspace 是循环的根（session cwd 常驻于此），subproject 是每一拍动手的落点——所以贯穿全文的一个不变量是：**任何组件都不能信 shell cwd，要按有效落点解析 repo**。
@@ -28,7 +28,7 @@ devloop 的两个杠杆沿循环分布：**状态源 + Board**（软提示）覆
 | 2b | 开始新工作 | 新任务需要独立 branch | `scripts/branch.py create` | 刷新 `origin/<target>`；clean checkout 上创建 branch、由 RepoKit 记录创建来源，devloop 占有 owner 锁；外来 owner 引导 managed worktree |
 | 3 | 开发（编辑与命令） | `PreToolUse` | TS `recordToolCall` 记录原始调用；策略引擎规则处理编辑面（owner / branch merged / requirements）与命令面（保护分支 / checkout owner / worktree add / add-all / workspace cwd / pytest / pip） | 最近一小时的调用起点追加到 repo 的 `.devloop/tool-calls.jsonl`；策略 deny 或放行，全部 fail-open |
 | 3' | 开发后效 | `PostToolUse` / `PostToolUseFailure` | TS `recordToolCall`；TS `afterTool` | 时间线追加完成结果并滚动清理；git 状态命令后按**位置感知的有效目录**刷新对应 repo 的 branch 段。时间线不参与验证；检查执行与复用由 repocli 管理 |
-| 4 | 验证 | AI 按 validate skill 显式执行 | `repocli validate` → `format → lint ‖ test` | repocli 保存各 check 的结果与复用历史 |
+| 4 | 验证 | AI 按 validate skill 显式执行 | `repocli validate` → 可选 `format` → `lint ‖ test ‖ build` | repocli 保存各 check 的结果与复用历史 |
 | 5 | 提交 / PR | `/gcam` `/gcamp` `/gcampr` | `commit_flow`（PLAN banner 自陈） | 复用 `domain.branch` 承载兼容的 edit-then-cut；可重复的 `--file` 收敛 staging；外来提交自检；AI 直接调用 repocli 创建或更新 PR，并检查 review 状态 |
 | 5b | 在途 PR/MR rebase | `rebase.py start/continue/finish` | `scripts/domain/rebase.py` → `repocli git rebase` | start 在改写前保存远端 source SHA；finish 用精确 `force-with-lease`，远端移动即拒绝覆盖 |
 | 6 | 等人工 merge | Board / 写入 gate 按需查询 | 原生 RepoKit PR context | 当前分支派生为 in-flight，Board turn item 软提示 |

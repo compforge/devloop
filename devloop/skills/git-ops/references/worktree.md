@@ -16,6 +16,8 @@ absolute `data.checkout`. `created` refreshes the remote base before creation; `
 checks out an existing branch; `reused` verifies the registered checkout. Existing work is
 preserved. An unknown result requires observation before retry.
 
+RepoKit applies this clone's retention policy when `created` or `resumed` adds a checkout.
+`reused` leaves other worktrees alone. Keep a confirmed checkout on maintenance warnings.
 RepoKit ensure registers confirmed checkouts and reports registration diagnostics. RepoKit home
 contains repository state; `.devloop` contains workflow and session state.
 
@@ -25,7 +27,10 @@ Use the current checkout's dependency environment. Worktrees share package-manag
 `node_modules`, Python virtual environments and editable installs belong to each checkout.
 The plugin's `scripts/python` environment is separate from the inspected project's environment.
 
-When a task first needs a Component’s dependencies, or its installation inputs change, run:
+Creating or reusing a checkout, reading sources and editing files require no Depot setup.
+Reuse a working environment. When a check or local command needs missing or outdated
+dependencies, prepare only its Component. RepoKit runs the local Makefile's `depot`
+target if declared and otherwise uses the detected package manager and lockfile.
 
 ```bash
 repocli depot prepare --repo <checkout> --component <root> --timeout 10m --json

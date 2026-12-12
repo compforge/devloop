@@ -8,7 +8,7 @@
 
 Before publishing code, run `repocli validate` following [validate](../../validate/SKILL.md),
 retaining any required Component boundary and full coverage. RepoCLI selects the affected
-files for routine validation. Include the optional Component build when delivery requires artifact verification.
+files for routine validation. Inspect the build result for Components that declare a build target.
 Inspect results and fix relevant failures. The AI issues validation; the Git transaction
 neither launches repocli nor requires validation records.
 

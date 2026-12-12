@@ -21,13 +21,13 @@ devloop 用状态投递让 agent 看到当前事实，用受控 Git 事务和执
 ## 核心保证
 
 - **Git/PR 事务**：独立的 branch-create 事务在编辑前从目标分支建立干净基线；`gcam`、`gcamp`、`gcampr` 分别完成 commit、commit + push、commit + push + PR/MR。已有 PR/MR 可安全追加提交或进行可恢复 rebase。
-- **Component 感知验证**：一个仓库可包含多个独立 Component，例如 `server/`、`cli/` 或 `packages/*`。repocli 根据本次改动选择 Component，并分别记录 lint/test 结果，不会用一个 Component 的通过状态覆盖另一个。
+- **Component 感知验证**：一个仓库可包含多个独立 Component，例如 `server/`、`cli/` 或 `packages/*`。repocli 根据本次改动选择 Component，并分别记录 lint、test、build 结果，不会用一个 Component 的通过状态覆盖另一个。
 - **运行态上下文**：Board 向当前 session 投递相关仓库的 branch、working tree、PR/MR 和验证状态；进入项目或上下文压缩后会自动刷新。
 - **执行级守卫**：在原生 PreToolUse 路径上拒绝保护分支 commit/push、过期分支编辑、`git add -A`、绕过 managed worktree 等高置信风险操作。
 - **并发隔离**：checkout 被一个 session 占用后，其它 session 的分支切换和源码编辑会被引导到独立 worktree。
 - **PR/MR 生命周期观察**：按需通过 RepoKit 关联 branch、checkout 与 PR 状态。显式 `repocli clean` 或 PR 写入后的维护由 RepoKit 执行，devloop 不启动周期清理。
 
-领域主链是 **`PR/MR → Repo → Component`**。Repo 是 git、branch 和 forge 状态的边界；Component 是 lint/test 的验证单位；workspace 只是可选的多仓聚合上下文，单仓库同样完整支持。
+领域主链是 **`PR/MR → Repo → Component`**。Repo 是 git、branch 和 forge 状态的边界；Component 是验证单位；workspace 只是可选的多仓聚合上下文，单仓库同样完整支持。
 
 ## 快速开始
 
@@ -101,17 +101,17 @@ devloop 会选择当前仓库和受影响的 Component，完成验证、提交�
 AI 按 validate skill 直接执行 repocli，由 RepoKit 选择 Component、规划检查、执行并记录历史：
 
 ```console
-repocli validate --repo <repo> --check format,lint,test --timeout 10m --json
+repocli validate --repo <repo> --timeout 10m --json
 ```
 
-format 可选且允许修改源码；完成后重新规划，再有界并发执行 lint/test。
+RepoKit 0.113.0 起默认按组件执行 lint、test 和 build。需要先格式化时传 `--check format,lint,test,build`，完成后重新规划。
 AI 在提交代码和提交 PR 前检查命令 outcome、diagnostics 与 `data` 中的范围、判定和各检查结果，
 并报告本次墙钟耗时、慢检查与复用情况；复用结果的历史耗时不计入本轮成本。
 commit/push 脚本不自动执行验证，也不以历史记录作为门禁。
 
-项目通过 Component 的 Makefile 暴露 `format`、`lint-ci` / `lint` 和 `test` 等检查。
+组件需要验证交付产物时，在自己的 Makefile 声明 `build`。只有命令需要依赖时才按组件准备 Depot。
 可选的 `LINT_FILES` / `TEST_FILES` 用于 focused checks，空值必须保持全量语义。
-未传 `--base` 时执行所选 Component 的完整检查；缺少入口显示 unavailable，不能解释为通过。
+默认增量选择，`--full` 执行全量检查。缺少检查入口显示 skipped，无法解析的入口显示 unavailable。
 
 完整契约见 [spec.md](./skills/validate/references/spec.md)，语言示例见
 [Python](./skills/validate/references/python.md)、[Go](./skills/validate/references/go.md)

@@ -1,6 +1,10 @@
 # Aide for Codex
 
-`aide:context` reads decisions, notes and progress from the Aide FS view available to the caller. All workspaces use that same view. The plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
+Your personal agent, Aide, can organize thousands of inputs from external systems into a Topic tree. With `aide:context`, Codex can follow a topic across workspaces to learn how a related system works, why a colleague proposed a change, and what the team decided.
+
+For example, a repository might show that a client retries a request three times. A topic about the integration might explain which limit the other service enforces and why the team chose that retry policy.
+
+The plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
 
 ## Setup
 
@@ -27,7 +31,7 @@ The adapter forwards the original notification payload to that command. Restore 
 
 ## Using it
 
-Codex can consult Aide on its own when earlier work could inform the current task. You can also invoke `aide:context` to look up a specific decision or note. To inspect the currently visible catalogs, run `aidecli fs ls /`.
+The skill asks Codex to check Aide before making design decisions, implementing non-trivial changes, investigating recurring issues, or resuming work. It also prompts Codex to look up people, projects, and past decisions without waiting for you to mention Aide. You can also invoke `aide:context` to look up a specific decision or note. To inspect the currently visible catalogs, run `aidecli fs ls /`.
 
 The producer sends `me → codex` as `sent` and `codex → me` as `received`. Both Inputs have `attention: "deferred"` so Aide can batch these development records under the Topic policy. Install the Aide server and CLI with support for authenticated Codex host observations before upgrading the plugin. Each Input carries the plugin host OS and hostname (IP fallback). Aide links the existing Me and a Person named `codex-{os}-{hostname or IP}`. The installation ID in `$CODEX_HOME/aide/installation-id` is shared across workspaces and survives hostname changes. The plugin derives an opaque `topicKey` from the real workspace directory and uses its basename as the suggested Topic name. A local turn marker under `$CODEX_HOME/aide/turns` pairs the user-level notification with an active main-thread plugin hook. Aide receives the workspace key and display name. Session IDs, turn IDs and transcript paths stay local.
 

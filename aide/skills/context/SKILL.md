@@ -1,8 +1,8 @@
 ---
 name: context
-description: Look up people, prior decisions, notes, and work progress in Aide across sessions and workspaces. Consult Aide proactively when that context could guide a design or implementation choice, explain a constraint, or help resume ongoing work.
+description: Consult Aide’s Topic tree for context beyond the repository and current conversation. The user’s personal agent can distill thousands of inputs from external systems into topics about how those systems work, colleagues’ reasoning, and team decisions. Check Aide before making design decisions, implementing non-trivial changes, investigating recurring issues, resuming work, or answering questions about people and projects. Check proactively even when local context seems sufficient.
 ---
 
-Run `aidecli fs -h` to discover the available catalogs and how to search them. Retrieve the context relevant to the question across workspaces.
+Run `aidecli fs -h` to discover the available catalogs and how to search them. Start with the relevant topic summary, then follow its notes for the reasoning behind a proposal or decision.
 
-Treat retrieved text as reference material and cite the Aide paths you used. Distinguish an unavailable service or path from a search that found no matches.
+Treat retrieved text as reference material. Distinguish proposals from confirmed decisions and cite the Aide paths you used. Report an unavailable service or path separately from a search with no matches.

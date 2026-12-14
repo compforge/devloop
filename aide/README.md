@@ -1,8 +1,8 @@
 # Aide for Codex
 
-Your personal agent, Aide, can organize thousands of inputs from external systems into a Topic tree. With `aide:context`, Codex can follow a topic across workspaces to learn how a related system works, why a colleague proposed a change, and what the team decided.
+Your Codex history records what you and Codex discussed. In the meantime, teammates may have agreed on a design in chat, merged a fix, or deployed a new version. Your personal agent, Aide, organizes updates from connected systems into a Topic tree that Codex can consult across workspaces.
 
-For example, a repository might show that a client retries a request three times. A topic about the integration might explain which limit the other service enforces and why the team chose that retry policy.
+For example, you might say “Let’s pick up yesterday’s failed import.” Through `aide:context`, Codex can find a teammate’s note that a fix was deployed overnight, then check the latest import run to see whether it succeeded.
 
 The plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
 
@@ -31,7 +31,9 @@ The adapter forwards the original notification payload to that command. Restore 
 
 ## Using it
 
-The skill asks Codex to check Aide before making design decisions, implementing non-trivial changes, investigating recurring issues, or resuming work. It also prompts Codex to look up people, projects, and past decisions without waiting for you to mention Aide. You can also invoke `aide:context` to look up a specific decision or note. To inspect the currently visible catalogs, run `aidecli fs ls /`.
+When you ask what others have been working on, who owns a follow-up, or what the team decided, the skill directs Codex to check Aide first, even if you don’t mention it. It also prompts Codex to check for updates when resuming work and to consult relevant topics before design decisions, non-trivial changes, or investigations of recurring issues.
+
+You can invoke `aide:context` directly to look up a decision or note. Run `aidecli fs -h` to explore the available catalogs and search options.
 
 The producer sends `me → codex` as `sent` and `codex → me` as `received`. Both Inputs have `attention: "deferred"` so Aide can batch these development records under the Topic policy. Install the Aide server and CLI with support for authenticated Codex host observations before upgrading the plugin. Each Input carries the plugin host OS and hostname (IP fallback). Aide links the existing Me and a Person named `codex-{os}-{hostname or IP}`. The installation ID in `$CODEX_HOME/aide/installation-id` is shared across workspaces and survives hostname changes. The plugin derives an opaque `topicKey` from the real workspace directory and uses its basename as the suggested Topic name. A local turn marker under `$CODEX_HOME/aide/turns` pairs the user-level notification with an active main-thread plugin hook. Aide receives the workspace key and display name. Session IDs, turn IDs and transcript paths stay local.
 

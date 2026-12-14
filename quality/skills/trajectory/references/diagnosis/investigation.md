@@ -7,23 +7,34 @@ When the user asks what to optimize next, additionally use "Choose one next prob
 one bounded issue with a measurable signal and enough evidence to justify an experiment.
 That selection does not replace the diagnostic summary.
 
-## Treat trajectory smells as diagnostic findings
+## Select an audit approach
 
-A **trajectory smell** is a recurring, observable action pattern that suggests avoidable cost,
-fragility, or effect loss. Like a code smell, it identifies where to investigate; it is not itself a
-proven defect, root cause, or required fix.
+- **Open-ended audit.** Start with the goal, outcomes and decisions before consulting a list of
+  known patterns. Compare representative and unusual executions. Ask where the paths diverge,
+  what evidence changed and what the existing metrics miss. Record unexpected patterns separately.
+- **Hypothesis-driven audit.** State the suspected mechanism, its prediction and a counterexample
+  that would weaken it. Compare affected and unaffected runs under comparable conditions. Consult
+  [trajectory smells](../observation/smells.md) for alternatives and check the actual next action.
 
-Separate the detection of a pattern from the judgment of its value:
+Use either approach on one execution within its evidence limits. Across versions, pair stable inputs
+and include improvements as well as regressions. For a failure that became a success, locate the
+first useful change in strategy and check whether the task, verifier or available budget changed.
+For two successes, compare unnecessary effort and coverage. Targeted sampling reveals mechanisms
+but cannot establish prevalence in the full population without a suitable denominator.
 
-- Generic analysis can identify high consumption, repeated observations,
-  ineffective tool calls, and stalled progress.
-- Project-specific analysis determines whether the work was necessary, whether
-  the evidence supports the conclusion, and whether the intended outcome was
-  achieved.
+Use the [domain guide](../../SKILL.md#domain-specific-analysis) to identify evidence of task progress and competing explanations.
+
+## Inspect progress
+
+Follow the actual sequence of context preparation, model decision, tool execution and retained
+observations. A source-recorded Turn is a useful interaction boundary when present; otherwise use
+observed calls and Operations without inventing turns. Tool batches, retries and compact calls need
+not be separate turns. Progress can be new evidence, reduced uncertainty, a decision, verification
+or delivery. Activity alone does not establish progress.
 
 For a slow or expensive execution, build an evidence table before recommending changes. Use
 source-recorded Turns where available, otherwise scoped call or Operation references. Apply the
-shared [cost attribution rules](evaluation.md#cost-attribution) when work spans Jobs or Sessions:
+shared [cost attribution rules](../observation/metrics.md#cost-attribution) when work spans Jobs or Sessions:
 
 | Turn / Node reference | New information | Retained context | Input/output tokens | Model/tool time | Action and actual result | Decision advanced |
 |---|---|---|---|---|---|---|
@@ -37,27 +48,21 @@ Label each proposed optimization as confirmed redundancy, suspected low-value
 work, or an unresolved attribution question. State the expected saving, the
 evidence that must survive, and the effect guardrail for the experiment.
 
-Explicit failures and errors are the strongest smells: failed or malformed model output, invalid
-tool arguments, rejected tool calls, tool/runtime errors, timeouts, cancellations, and incomplete
-delivery. Less direct smells include unnecessary model calls, unnecessary tool calls, repeated
-tool-call sequences, repair or retry loops, oversized observations with low use, state
-reconstruction, and work that completes too late to be delivered.
-
-A project may implement a reusable smell Detector that emits Findings and quantify its impact with
-Measurements, but `Trajectory Smell` is diagnostic language for this skill rather than a new
-framework entity. Even an obvious error is an observed failure, not automatic proof of which
-component caused it.
+Apply [trajectory smells](../observation/smells.md) to both failed and successful work. Record the observable
+pattern before naming the mechanism. Keep occurrence counts, affected share, attributable cost,
+outcome correlation and counterexamples where available. A recurring pattern can become a
+Detector when it can be reproduced independently of its assumed cause.
 
 ## Establish the diagnostic scope
 
-Apply [evidence requirements](evidence.md#fix-the-evidence-boundary) and
-[evaluation rules](evaluation.md#interpret-results) before ranking problems. If missing provenance,
+Apply [evidence requirements](../observation/evidence.md#fix-the-evidence-boundary) and
+[evaluation rules](../evaluation/criteria.md#interpret-results) before ranking problems. If missing provenance,
 coverage or comparable inputs materially changes the conclusion, treat evidence quality or experiment
 design as the immediate problem rather than optimizing against an unreliable signal.
 
 Effect regression is a leading diagnostic signal when comparable workloads deteriorate under the
 same criterion. Investigate the decisions and actions behind the change; use the
-[experiment controls](evaluation.md#controlled-experiments) to distinguish a generating-version
+[experiment controls](../verification/experiments.md) to distinguish a generating-version
 regression from a change in workload or annotation coverage.
 
 ## Trace effect loss to its cause
@@ -124,40 +129,16 @@ claiming a regression.
 
 ## Narrow the scope
 
-Slice the candidate signal only along dimensions already supported by the Worksheet, for example:
+Group comparable executions using available Worksheet or recording dimensions. Useful choices include
 
 - evaluation target or stage;
 - quality versus cost category;
 - outcome, failure kind, or finding code;
 - model, tool version, feature set, repository, language, or workload cohort.
 
-Stop slicing when the cohort becomes too small to support the claim. Then inspect representative
-Worksheet rows and their trajectory evidence: at least one common example and, when relevant, one
-counterexample. Separate observations from causal hypotheses.
-
-## Find smells in repeated behavior, not only aggregate outcomes
-
-Aggregate metrics reveal where impact concentrates; step sequences reveal what the agent repeatedly
-does. Search representative and counterexample trajectories for motifs such as:
-
-- model calls made without a material new observation, state change, or decision requirement;
-- model calls that only transform data a deterministic mechanism already has enough information to
-  transform;
-- model-produced tool arguments rejected by schema validation or the tool runtime;
-- failures that trigger a successful retry and therefore disappear from the final outcome;
-- several calls expressing one already-known intent;
-- one tool call predictably followed by another whose arguments come from the first result;
-- repeated argument correction or switching between overlapping tools;
-- large observations that are barely used by the next decision;
-- information fetched again after compaction or a phase boundary;
-- retries continuing after evidence has converged;
-- independent actions being serialized;
-- useful work finishing, but delivery starting too late to complete.
-
-Describe the smell without project-specific tool names and before naming a fix. Quantify occurrence
-count, affected trajectory share, model or tool calls per occurrence, token and time contribution,
-outcome correlation, and counterexamples when the data allows it. A frequent transition is an
-optimization signal, not proof that combining two operations preserves semantics.
+Stop slicing when the cohort becomes too small to support the claim. Inspect representative
+records and any counterexamples. For a single execution, limit conclusions to that instance.
+Separate observations from causal hypotheses.
 
 ## Choose one next problem
 

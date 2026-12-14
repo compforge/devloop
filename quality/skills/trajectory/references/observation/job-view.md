@@ -1,6 +1,6 @@
 # Job View
 
-[Shared view contracts](observation.md)
+[Shared view contracts](views.md)
 
 JobView organizes the recorded progress and outcome of one business goal. Its work may span
 multiple loops/Sessions, or select a subset of calls from a shared loop. One loop may contribute

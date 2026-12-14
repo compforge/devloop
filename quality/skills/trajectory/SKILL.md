@@ -1,203 +1,134 @@
 ---
 name: trajectory
-description: Present SessionView as text in conversation or TUI (including loop view / agent view requests), inspect JobView observations, show Prompt View text outlines of prompts to spot possible prompt issues, diagnose agent failures and avoidable work, assess Good, Fast, Cheap for agents (effect, speed and cost), and design evidence-backed optimization experiments. Use project-owned recordings and evaluation entrypoints; do not invent missing evidence or judgments.
+description: Show SessionView as text in chat or TUI (loop view or agent view), inspect JobView and outline Prompt View. Observe trajectory metrics and smells, evaluate Good, Fast, Cheap, diagnose agent failures and avoidable work, and verify interventions. Includes coding agent analysis and rubrics.
 ---
 
 # Trajectory Quality
 
-Make agent execution observable to people and improve it through evidence-backed evaluation.
-Use one operating model: recorded execution facts support both human supervision and a measured
-improvement loop. Every diagnosis addresses failures, redundant overhead and execution evidence;
-changing behavior remains a separate, requested activity.
-
 ## Operating model
 
-Organize the work into **Execution / Observation / Improvement（执行 / 观察 / 改进）**:
+**Observation → Evaluation → Diagnosis → Intervention → Verification**
 
-- **Execution:** business orchestration and the agent framework/harness run loops, model calls
-  and tool calls, producing recorded facts.
-- **Observation:** Job, Session and Prompt views make those facts visible to people for supervision.
-- **Improvement:** evaluate Good/Fast/Cheap, select candidates, diagnose, optimize and verify with
-  new execution evidence. Trajectory Harness supports this analysis; it is distinct from the
-  agent's execution framework/harness.
+Follow the question the user asks. A view or a metric can stand alone. When investigating a
+failure, trace the outcome back to the relevant actions. When checking an intervention, return
+to the same measures and criteria on new executions.
 
-```text
-agent execution -> recorded facts
-  |-> Job / Session / Prompt views -> human observation and supervision
-  |-> Good / Fast / Cheap evaluation -> candidates -> diagnosis
-        -> authorized optimization -> new execution -> controlled comparison
-```
-
-The views work primarily at the presentation layer: make business progress, agent actions and
-request context visible, understandable and traceable to people. SessionView and JobView are
-structured read models for rendering; text/TUI and Web are surfaces. Views and evaluation results
-connect through evidence references: a person can drill down from a score or notice an issue the
-evaluators do not yet cover. Viewing does not require scoring, and scoring does not require rendering.
-
-Trajectory names execution history; ATIF is an industry interchange standard for those facts, not
-the only format. In an ATIF-based project, Trajectory is the standardized fact and evaluation input.
-Store scores separately with their criteria and source evidence; do not write judgments into facts.
-
-- Actual model-request message list → Prompt View, including tool definitions outside messages.
-- Loop execution → ATIF Trajectory → SessionView, for projects using ATIF.
-- Business work across one or more loops and deterministic operations → JobView.
-
-A Session may contain several loop trajectories; a Job may use only part of a shared loop. Preserve
-explicit identities and call attribution rather than assuming one-to-one relationships. Read
-[Quality concepts](../../CONCEPTS.md) and [facts and views](references/observation.md#facts-and-view-projections)
-for the subject and evidence boundaries.
-
-Good, Fast and Cheap mean quality/effect, speed and cost. Low-scoring bad cases are one way to
-select candidates; regressions, intermittent failures, expensive successful runs and human
-observations can also reveal useful targets. High usage or a low score alone does not establish a
-cause. Diagnose before selecting a mechanism, then compare new executions on the same workload
-and criteria, keeping completion and evidence coverage visible.
-
-| Responsibility | What it contributes |
-|---|---|
-| This skill | Overall guidance: observe, evaluate, select, diagnose, optimize and verify. |
-| Trajectory Harness | Engineering support: standardization, fixed datasets, repeatable evaluators, evidence-linked results, view exports and reports. |
-| A consuming project, such as CCR | Real recordings, domain criteria, adapters and reproducible cases demonstrating whether a change worked. |
-
-Existing sufficient evidence can support analysis without a particular SDK. Keep business criteria
-and tool names in the project. Promote mechanisms into Harness and methods into this skill when
-practice establishes their reuse; do not generalize an unverified case into a universal rule.
-
-## Good, Fast, Cheap for agents
-
-Use the **Agent 效果—速度—成本铁三角** (Agent Good–Fast–Cheap triangle) to ask whether the agent
-did the work well, how long it took and what resources it consumed:
-
-| Dimension | Agent question | Evidence to inspect |
+| Stage | Question | Example from a patch task |
 |---|---|---|
-| **Good — effect** | Did it achieve the goal correctly, sufficiently and usefully? Where did it depart from that goal, and why? | Expected versus delivered results, independent checks, and the decisions, context and actions behind a deviation. |
-| **Fast — speed** | How long until the required result was delivered? | Elapsed task time, useful response milestones, waits, retries and the critical path where recorded. |
-| **Cheap — cost** | What did that result consume? | Model/tool calls, input/output/cache usage, compute and monetary cost under known metering and prices. |
+| Observation | What happened? | Three test runs passed. All selected the same happy path. |
+| Evaluation | Did the result and process meet the criteria? | The required edge case went unchecked. Repair correctness remains unknown. |
+| Diagnosis | Where did the deviation arise, and why did it persist? | The selection filter excluded the edge case and the completion check accepted any green run. |
+| Intervention | What change could address that cause? | Link the reported trigger to a check on the final revision. Report any check that could not run. |
+| Verification | Did the change help on comparable work? | Compare trigger coverage, unsupported completion claims and independent repair results on matched bugs. |
 
-Measure the three together on the same work and outcome coverage. A quick incorrect answer or
-an early abort can reduce time and tokens without improving the agent. Extra verification may be
-worth its cost; parallel work may reduce elapsed time while increasing spend. Removing ineffective
-work can improve all three: the triangle frames trade-offs, not a law that only two can improve.
-Use [Evaluation](references/evaluation.md) for measurement and comparison rules. Keep unavailable
-dimensions explicit rather than inferring quality from speed or cost.
+The execution framework produces records. Trajectory Harness supplies analysis and reporting
+mechanisms. This skill guides investigation using the consuming project's entrypoints, recordings
+and criteria. Consult project instructions and [Quality concepts](../../CONCEPTS.md) for ownership,
+capability states and evidence boundaries. Confirm available inputs and clarify material ambiguity.
 
-Fast and Cheap usually have direct timing and usage signals to locate bottlenecks. Good also needs
-the project's intended behavior and a causal diagnosis: identify where work departed from that
-intent, trace how the deviation affected the result, and explain the supported cause. Use
-[effect diagnosis](references/diagnosis.md#trace-effect-loss-to-its-cause) to connect Job outcomes,
-Session decisions and Prompt evidence; a low score alone does not locate the problem.
+Respect the requested scope. Inspecting a saved result does not authorize recollection,
+reevaluation, rerunning the agent or changing behavior or evaluation assets.
 
-## Choose the action and perspective
+### Domain-specific analysis
 
-| Request | Action and reading |
+Choose the domain by the goal of the recorded work. For the current stage, use its general
+guidance and any relevant supplement in `references/domain/<domain>/<stage>.md`. Each supplement
+covers only the judgments or evidence specific to that work. When a stage has no supplement,
+use the general guidance and project criteria directly. Keep thresholds, tool names and release
+decisions with the project.
+
+## Observation
+
+Establish [evidence](references/observation/evidence.md) for the selected subject, snapshot,
+recording scope and provenance. Use sufficient native records directly. Preserve the original
+facts, including ATIF trajectories where applicable. Keep derived measurements, findings and
+judgments separately linked to those facts.
+
+| Request | Guide |
 |---|---|
-| Show a SessionView, loop view or agent view | Present the SessionView as text in conversation/TUI using [SessionView text rendering](references/session-view.md#sessionview-text-rendering). |
-| Show a Prompt View | Show a text prompt outline by message role, expanding complex messages into their component sections and comparing per-part changes across model calls to spot possible prompt issues; use [Prompt View](references/prompt-view.md). |
-| Show a JobView | Inspect the task snapshot using [JobView](references/job-view.md); lead with its goal, work and result. |
-| Find why a task failed or an agent repeated work | Read [Evidence](references/evidence.md), [Evaluation](references/evaluation.md) and [Diagnosis](references/diagnosis.md). |
-| Compare results or versions | Read [Evidence](references/evidence.md) and the comparison rules in [Evaluation](references/evaluation.md). |
-| Optimize an evidenced problem | Preserve the diagnosis, then select a mechanism reference below and define a controlled experiment. |
+| Show a Job or explain its progress | [Job View](references/observation/job-view.md) follows goals, handoffs and delivery. |
+| Show a SessionView, loop view or agent view | [SessionView text rendering](references/observation/session-view.md#sessionview-text-rendering) presents requests, responses and tool calls in chat or TUI. Use HTML when requested. |
+| Show a prompt or compare prompt composition | [Prompt View](references/observation/prompt-view.md) outlines messages by role, sections, tools and changes across calls. |
+| Quantify behavior | [Metrics](references/observation/metrics.md) specify what to count, the unit, denominator and missing coverage. |
+| Find suspicious behavior | [Smells](references/observation/smells.md) describe patterns, impact to investigate and legitimate exceptions. |
 
-“Loop view” and “agent view” are request phrases for viewing a SessionView. Choose text for
-conversation/TUI; use HTML or another artifact format when requested. Prompt View has its own
-reading task: expose prompt organization by actual message order, roles and internal sections.
+Metrics and smells both belong to observation. A metric quantifies behavior. A smell draws attention
+to a pattern in context. Neither alone establishes a defect or a cause. Distinguish analyst
+observations from persisted Detector Findings. An open-ended audit can begin without a catalog.
 
-A Job question starts from goals and outcomes, then follows relevant calls into their Sessions.
-A Session question starts from continuity and actions, then checks contribution to Jobs. A Prompt
-question starts from prompt composition, then follows the response and subsequent actions to
-check its consequences. Use explicit identities to move among the views. All three can inform
-Good, Fast, Cheap; they are not assigned one dimension each. A usable single view is enough for a
-bounded analysis; report missing relationships instead of inventing them or requiring all views.
+For view requests, lead with the requested view. Use [identities and projections](references/observation/views.md)
+when crossing perspectives. A Session can serve multiple Jobs and contain several loops. A Job
+can select fragments of several Sessions. Follow explicit links, report gaps and avoid charging
+shared calls twice.
 
-## Establish inputs and capability
+For coding tasks, [observe the patch](references/domain/coding/observation.md) through localization,
+planning, execution and testing. Use the domain metrics and smells to examine progress.
 
-Read the project's AGENTS.md and README, then discover its canonical observation and evaluation
-entrypoints, source readers, saved artifacts and operating notes. Apply [Evidence](references/evidence.md)
-when selecting or collecting evidence. Locate:
+## Evaluation
 
-- the selected Session/Job identities, snapshot versions, scope and source references;
-- business goals, recorded outcomes, independent annotations and their coverage;
-- generation provenance: agent revision, instructions/skills, exposed tools, model, loop/compact
-  and orchestration configuration when they affect behavior;
-- available Measurers, Detectors, Verifiers and policies, plus the components actually selected
-  and successfully executed in the evaluation being inspected;
-- saved Dataset, evaluation results, reports, baselines and comparison cohorts when available.
+Use [evaluation](references/evaluation/criteria.md) to apply project criteria, rubrics and independent
+checks. Record the judgment, evidence, applicable scope and unknowns for each criterion.
+An expensive success may satisfy the task and still merit investigation. A run-level verdict
+requires a declared policy.
 
-Require a usable project entrypoint or sufficient existing evidence. Framework presence alone does
-not establish coverage. Missing labels, usage or specialized evaluators may limit a conclusion
-without preventing useful analysis. Use the shared capability states and state the specific gap.
-If several plausible subjects or entrypoints remain after discovery, clarify the ambiguity.
+For bug fixes, [evaluate the patch and its verification separately](references/domain/coding/evaluation.md).
+A missing check can leave correctness unknown even when the verification process clearly fell short.
 
-Inspecting a saved result does not authorize recollection, reevaluation or rerunning the agent.
-Preserve the requested revision, evidence and environment. Check actual installed APIs before
-invoking them; the observation model is not a promise that every project exposes the same command.
+### Good, Fast, Cheap for agents
 
-## Analyze
+Assess the same work across the Agent 效果—速度—成本铁三角.
 
-Use [Evaluation](references/evaluation.md) for assessment and comparison:
+| Dimension | Question |
+|---|---|
+| Good | Did the delivered result meet the goal correctly, sufficiently and usefully? |
+| Fast | How long until the required result reached its recipient? |
+| Cheap | Which model, tool and other resources did that outcome consume? |
 
-1. Fix the subject, snapshot and analysis scope; check source health and applicable evidence.
-2. Identify unmet goals, incomplete outcomes and action errors, including recovered failures.
-   For effect loss, trace backward from the affected result through its evidence and decisions,
-   then follow the deviation forward to delivery. Identify where it arose and where correction
-   failed, using the [dependency-based diagnosis](references/diagnosis.md#trace-effect-loss-to-its-cause).
-3. Inspect costly or repeated work, including successful executions. Ask what evidence, decision
-   or task progress each suspicious action contributed.
-4. Follow explicit Job/Session links and inspect the relevant Prompt View to explain decisions.
-   Distinguish evidence acquired, present in a request, cited by the agent and verified to support
-   the conclusion. Preserve contrary evidence and distinguish confirmed causes from hypotheses.
-5. Quantify effect, elapsed time and resource cost within the supported scope, including gaps.
-   Report the diagnosis before choosing an optimization.
+Report completion and evidence coverage alongside all three. A quick abort can save tokens while
+losing the result. Independent verification may justify extra calls. Removing avoidable work can
+improve all three. Use project priorities for trade-offs.
 
-The project may supply automated evaluation components. A missing Detector does not prevent an
-analyst from inspecting representative and counterexample executions; label those observations
-separately from framework-produced Findings and judgments. A reusable Detector is appropriate when
-a pattern can be reproduced and stated independently of its assumed cause.
+## Diagnosis
 
-## Diagnose mechanisms and tune
+Use [diagnosis](references/diagnosis/investigation.md) to select examples and counterexamples, investigate an
+unexpected pattern or test a hypothesis. Trace the affected result back to the earliest supported
+deviation and forward through missed corrections to delivery. Inspect what reached the model,
+what each action returned and what changed in the next decision. Include recovered failures.
+Separate supported causes from competing explanations and state what could disprove them.
 
-Read the relevant reference completely when evidence points to its subject:
+For coding tasks, [trace the failure](references/domain/coding/diagnosis.md) through the diff,
+selected tests and assertions to separate a broken patch from a weak check.
 
-- [Diagnosis](references/diagnosis.md): prioritize failures, effect regressions,
-  redundant work and trajectory smells; choose one next problem when requested.
-- [Instructions](references/instructions.md): objectives, policy, instructions and evidence standards.
-- [Tools](references/tools.md): capability selection, contracts, granularity, execution and observations.
-- [Agent loops](references/loop.md): progress, budgets, retries, recovery, termination, concurrency
-  and cross-Agent handoffs.
-- [Context management](references/context.md): request growth, retention, compact and cost.
+## Intervention
 
-An aggregate label or smell does not prescribe a fix. Use evidence and counterexamples to select
-its owner and change surface. For experiments, follow [Evaluation](references/evaluation.md#controlled-experiments):
-change one principal lever, preserve the input workload and evaluation criteria, and compare Good,
-Fast, Cheap with completion and evidence coverage. Selecting one experiment must not discard
-other material diagnostic findings.
-Assessment is read-only; changing agent behavior or evaluation assets requires the user's request.
+When asked to optimize, [choose one problem](references/diagnosis/investigation.md#choose-one-next-problem)
+without dropping other material findings. Match the change to the supported mechanism and predict
+how behavior should change. Check project-owned criteria or infrastructure when the evidence
+points there.
 
-## Report and retain learning
+| Evidence to investigate | Guide |
+|---|---|
+| Conflicting objectives, policy or decision rules | [Instructions](references/intervention/instructions.md) |
+| Request growth, missing evidence, compact or retention | [Context](references/intervention/context.md) |
+| Argument errors, overlapping capabilities, granularity or feedback | [Tools](references/intervention/tools.md) |
+| Budgets, retries, convergence, recovery, concurrency or handoffs | [Agent loops](references/intervention/loop.md) |
 
-Lead with diagnostic conclusions and the supported Good, Fast, Cheap assessment; identify unknown
-dimensions and their missing evidence. Every diagnosis explicitly addresses:
+## Verification
 
-- **Failures and causes:** unmet objectives, incomplete delivery and action errors, including
-  failures hidden by recovery. For effect loss, show the expected behavior, observed deviation,
-  propagation to the result and supported cause; distinguish unresolved links and causal hypotheses.
-- **Redundant overhead:** work whose contribution does not justify its cost. State occurrence,
-  affected scope, attributable calls/tokens/time/cost and uncertainty where evidence supports them.
-- **Execution evidence:** link each conclusion to its Session/Job snapshot, scoped Node references
-  and native records. Show the key inputs, actual outputs and subsequent actions.
+Use [controlled comparisons](references/verification/experiments.md) to test one principal change. Re-scoring
+fixed evidence tests changes to an evaluator. To verify an agent change, compare new executions
+on aligned inputs with stable criteria. Check the predicted behavior, Good, Fast, Cheap, completion
+and evidence coverage. Report trade-offs and remaining uncertainty.
 
-For each issue, explain the observed behavior, effect or cost impact, supported cause, evidence
-location and uncertainty. Retain representative examples and counterexamples. Distinguish confirmed
-redundancy, suspected low-value work and unresolved attribution; estimated avoidable cost is not
-measured savings. A successful final outcome does not establish efficient or error-free execution.
+## Reporting
 
-Include subject and generator revisions, evidence versions, time/input scope, selected evaluation
-components, execution and measurement coverage, denominators and artifact paths as applicable.
-Keep detailed records in linked drill-down artifacts. Say whether no problem was found within the
-inspected scope or the evidence was insufficient. Without a declared gate policy, analysis is not
-a release pass.
+For diagnosis, lead with the conclusion and supported Good, Fast, Cheap assessment. Cover failures,
+redundant work and execution evidence. Show expected behavior, actual inputs and outputs, downstream
+decisions, impact, supported cause and uncertainty. Distinguish confirmed redundancy, suspected
+low-value work and unresolved attribution. Estimated avoidable cost remains a hypothesis until measured.
 
-For view-only requests, lead with the requested view and keep diagnosis proportional to the evidence.
-For optimization requests, add the prioritized problem, change surface and experiment separately.
-Persist evidence and reusable operating knowledge beside project evaluation assets under the shared
-provenance and privacy rules. Promote patterns into this skill only after they prove reusable.
+Tie claims to scoped Node or step references, native records and artifact paths. Include relevant
+revision, snapshot, time or input scope, selected components, denominators and coverage. Distinguish
+no issue found within scope from insufficient evidence. Separate proposed changes from measured
+results. Keep project evidence private and retain authorized artifacts beside project evaluation
+assets. Promote only demonstrated reusable patterns to this skill.

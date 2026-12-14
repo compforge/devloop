@@ -1,6 +1,6 @@
 # Session View
 
-[Shared view contracts](observation.md)
+[Shared view contracts](views.md)
 
 ## Inspecting a view
 
@@ -58,5 +58,5 @@ Compare adjacent recorded ModelCall requests when useful: show additions, remova
 and unchanged material omitted only from display. Name the compared calls and distinguish observed
 changes from inferred semantic correspondence. A presentation diff does not mean the model received
 only a delta. Missing exact requests stay unknown; transcript history cannot supply an invented one.
-Keep diagnosis separate from the rendered facts and use [Context](context.md) to interpret changes.
+Keep diagnosis separate from the rendered facts and use [Context](../intervention/context.md) to interpret changes.
 

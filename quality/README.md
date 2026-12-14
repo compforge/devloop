@@ -46,13 +46,13 @@ invent a missing suite nor supply cross-skill execution orchestration.
 
 ## Agent trajectory analysis
 
-The [trajectory operating model](skills/trajectory/SKILL.md#operating-model) organizes Execution,
-Observation and Improvement around recorded execution facts. Job, Session and Prompt views render business progress, execution and
-prompt organization for human observation and supervision. Good/Fast/Cheap evaluation identifies
-optimization candidates, followed by diagnosis, an authorized change and controlled re-evaluation.
-Evidence references connect scores to visible execution details; low scores are one selection method.
-The skill supplies guidance, Trajectory Harness supplies engineering mechanisms, and consuming
-projects such as CCR supply recordings, domain criteria and reproducible practice.
+The [trajectory operating model](skills/trajectory/SKILL.md#operating-model) follows
+Observation → Evaluation → Diagnosis → Intervention → Verification. Observe recorded work
+through Job, Session and Prompt views, metrics and smells. Evaluate Good, Fast, Cheap against
+project criteria, diagnose deviations and verify authorized changes on comparable executions.
+The [coding guide](skills/trajectory/references/domains/coding.md) applies the same method to
+patches and their verification. Trajectory Harness supplies analysis mechanisms, and consuming
+projects supply recordings, criteria and reproducible cases.
 
 In conversation or TUI, asking to see a SessionView produces a text presentation of actual model
 requests, responses and tool calls, making context organization and prompt issues inspectable.
@@ -62,8 +62,8 @@ rendering of the same observation.
 Provide a project entrypoint, saved observation or existing evaluation artifact. The skill establishes
 scope and available goals, annotations and generation configuration before diagnosing failures and
 avoidable work. Shared calls retain their identity across views so task associations do not duplicate
-measured cost. See [Observation](skills/trajectory/references/observation.md),
-[Evidence](skills/trajectory/references/evidence.md) and [Evaluation](skills/trajectory/references/evaluation.md).
+measured cost. See [Observation](skills/trajectory/references/observation/views.md),
+[Evidence](skills/trajectory/references/observation/evidence.md) and [Evaluation](skills/trajectory/references/evaluation.md).
 
 ## Install
 

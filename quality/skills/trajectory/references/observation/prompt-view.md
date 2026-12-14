@@ -1,6 +1,6 @@
 # Prompt View
 
-[Shared view contracts](observation.md)
+[Shared view contracts](views.md)
 
 A **Prompt View** is a text outline of an agent's context/prompt (a prompt outline): message
 roles form the outer structure, and sections within complex messages form the inner structure.

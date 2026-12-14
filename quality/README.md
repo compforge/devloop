@@ -50,9 +50,10 @@ The [trajectory operating model](skills/trajectory/SKILL.md#operating-model) fol
 Observation → Evaluation → Diagnosis → Intervention → Verification. Observe recorded work
 through Job, Session and Prompt views, metrics and smells. Evaluate Good, Fast, Cheap against
 project criteria, diagnose deviations and verify authorized changes on comparable executions.
-The [coding guide](skills/trajectory/references/domains/coding.md) applies the same method to
-patches and their verification. Trajectory Harness supplies analysis mechanisms, and consuming
-projects supply recordings, criteria and reproducible cases.
+For coding tasks, use [patch observations](skills/trajectory/references/domain/coding/observation.md),
+[bug-fix criteria](skills/trajectory/references/domain/coding/evaluation.md) and
+[diagnostic examples](skills/trajectory/references/domain/coding/diagnosis.md) alongside the
+corresponding general guidance.
 
 In conversation or TUI, asking to see a SessionView produces a text presentation of actual model
 requests, responses and tool calls, making context organization and prompt issues inspectable.
@@ -63,7 +64,7 @@ Provide a project entrypoint, saved observation or existing evaluation artifact.
 scope and available goals, annotations and generation configuration before diagnosing failures and
 avoidable work. Shared calls retain their identity across views so task associations do not duplicate
 measured cost. See [Observation](skills/trajectory/references/observation/views.md),
-[Evidence](skills/trajectory/references/observation/evidence.md) and [Evaluation](skills/trajectory/references/evaluation.md).
+[Evidence](skills/trajectory/references/observation/evidence.md) and [Evaluation](skills/trajectory/references/evaluation/criteria.md).
 
 ## Install
 

@@ -14,7 +14,7 @@ That selection does not replace the diagnostic summary.
   what evidence changed and what the existing metrics miss. Record unexpected patterns separately.
 - **Hypothesis-driven audit.** State the suspected mechanism, its prediction and a counterexample
   that would weaken it. Compare affected and unaffected runs under comparable conditions. Consult
-  [trajectory smells](observation/smells.md) for alternatives and check the actual next action.
+  [trajectory smells](../observation/smells.md) for alternatives and check the actual next action.
 
 Use either approach on one execution within its evidence limits. Across versions, pair stable inputs
 and include improvements as well as regressions. For a failure that became a success, locate the
@@ -22,7 +22,7 @@ first useful change in strategy and check whether the task, verifier or availabl
 For two successes, compare unnecessary effort and coverage. Targeted sampling reveals mechanisms
 but cannot establish prevalence in the full population without a suitable denominator.
 
-Use the [domain guide](../SKILL.md#domain-specific-analysis) to identify evidence of task progress and competing explanations.
+Use the [domain guide](../../SKILL.md#domain-specific-analysis) to identify evidence of task progress and competing explanations.
 
 ## Inspect progress
 
@@ -34,7 +34,7 @@ or delivery. Activity alone does not establish progress.
 
 For a slow or expensive execution, build an evidence table before recommending changes. Use
 source-recorded Turns where available, otherwise scoped call or Operation references. Apply the
-shared [cost attribution rules](observation/metrics.md#cost-attribution) when work spans Jobs or Sessions:
+shared [cost attribution rules](../observation/metrics.md#cost-attribution) when work spans Jobs or Sessions:
 
 | Turn / Node reference | New information | Retained context | Input/output tokens | Model/tool time | Action and actual result | Decision advanced |
 |---|---|---|---|---|---|---|
@@ -48,21 +48,21 @@ Label each proposed optimization as confirmed redundancy, suspected low-value
 work, or an unresolved attribution question. State the expected saving, the
 evidence that must survive, and the effect guardrail for the experiment.
 
-Apply [trajectory smells](observation/smells.md) to both failed and successful work. Record the observable
+Apply [trajectory smells](../observation/smells.md) to both failed and successful work. Record the observable
 pattern before naming the mechanism. Keep occurrence counts, affected share, attributable cost,
 outcome correlation and counterexamples where available. A recurring pattern can become a
 Detector when it can be reproduced independently of its assumed cause.
 
 ## Establish the diagnostic scope
 
-Apply [evidence requirements](observation/evidence.md#fix-the-evidence-boundary) and
-[evaluation rules](evaluation.md#interpret-results) before ranking problems. If missing provenance,
+Apply [evidence requirements](../observation/evidence.md#fix-the-evidence-boundary) and
+[evaluation rules](../evaluation/criteria.md#interpret-results) before ranking problems. If missing provenance,
 coverage or comparable inputs materially changes the conclusion, treat evidence quality or experiment
 design as the immediate problem rather than optimizing against an unreliable signal.
 
 Effect regression is a leading diagnostic signal when comparable workloads deteriorate under the
 same criterion. Investigate the decisions and actions behind the change; use the
-[experiment controls](verification.md) to distinguish a generating-version
+[experiment controls](../verification/experiments.md) to distinguish a generating-version
 regression from a change in workload or annotation coverage.
 
 ## Trace effect loss to its cause

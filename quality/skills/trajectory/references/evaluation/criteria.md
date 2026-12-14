@@ -1,14 +1,14 @@
 # Evaluating Session and Job behavior
 
-Start with fixed observations and the project's goals. Follow [Quality concepts](../../../CONCEPTS.md)
-for shared result states, [views](observation/views.md) for subject identity and
-[evidence](observation/evidence.md) for source and snapshot boundaries.
+Start with fixed observations and the project's goals. Follow [Quality concepts](../../../../CONCEPTS.md)
+for shared result states, [views](../observation/views.md) for subject identity and
+[evidence](../observation/evidence.md) for source and snapshot boundaries.
 
-Use [metrics](observation/metrics.md) to quantify effect, speed and cost. Select the rubric that fits the
-[domain](../SKILL.md#domain-specific-analysis) and confirm which criteria the project actually
+Use [metrics](../observation/metrics.md) to quantify effect, speed and cost. Select the rubric that fits the
+[domain](../../SKILL.md#domain-specific-analysis) and confirm which criteria the project actually
 adopted. Keep each judgment separate from its source trajectory. Record the criterion and evaluator
 versions, applicability, score or verdict and scoped evidence references. A low score selects a
-candidate for investigation. Use [experiment controls](verification.md) to compare
+candidate for investigation. Use [experiment controls](../verification/experiments.md) to compare
 runs under equivalent conditions.
 
 ## From observation to judgment
@@ -37,7 +37,7 @@ Use code for criteria that can be checked deterministically and semantic judgmen
 an LLM judge is not inherently more accurate. Record rubric and evaluator versions separately from
 the agent generation and Dataset versions. Repeated judging can reveal variability but does not
 remove systematic bias. A rubric explains which criterion fell short; use
-[dependency-based diagnosis](diagnosis.md#trace-effect-loss-to-its-cause) to investigate where and
+[dependency-based diagnosis](../diagnosis/investigation.md#trace-effect-loss-to-its-cause) to investigate where and
 why that deviation arose and escaped correction.
 
 The Harness can run these components together. Their outputs play different roles in the workflow.
@@ -69,7 +69,7 @@ those tables by identity rather than mixing their rows or denominators.
 Check source/build issues, unmatched annotations, scope and measurement coverage before scores.
 Then reconcile selected evaluation components with their persisted results. Check effect regression,
 execution health and recovered action errors before subtler patterns, using
-[Diagnosis](diagnosis.md) for prioritization and counterexamples.
+[Diagnosis](../diagnosis/investigation.md) for prioritization and counterexamples.
 
 Compare totals and normalized values: volume can increase spend while cost per input improves.
 Preserve target (what is evaluated), category (effect/cost) and rule type as independent dimensions.

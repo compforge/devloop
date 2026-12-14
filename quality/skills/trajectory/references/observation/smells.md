@@ -1,9 +1,9 @@
 # Trajectory smells
 
 A smell is an observable pattern worth investigating. Describe the sequence and its impact
-before suggesting a cause. Use [diagnosis](../diagnosis.md#inspect-progress) to check contribution,
+before suggesting a cause. Use [diagnosis](../diagnosis/investigation.md#inspect-progress) to check contribution,
 counterexamples and propagation. A Detector may report a Finding with evidence and hypotheses.
-Keep execution failures, analyst observations and [criterion judgments](../evaluation.md) distinct.
+Keep execution failures, analyst observations and [criterion judgments](../evaluation/criteria.md) distinct.
 
 Check [domain patterns](../../SKILL.md#domain-specific-analysis) when interpreting the purpose of an action.
 

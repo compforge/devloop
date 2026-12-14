@@ -18,17 +18,24 @@ to the same measures and criteria on new executions.
 | Observation | What happened? | Three test runs passed. All selected the same happy path. |
 | Evaluation | Did the result and process meet the criteria? | The required edge case went unchecked. Repair correctness remains unknown. |
 | Diagnosis | Where did the deviation arise, and why did it persist? | The selection filter excluded the edge case and the completion check accepted any green run. |
-| Intervention | What change could address that cause? | Require a link from the reported trigger to a check before claiming verification. |
-| Verification | Did the change help on comparable work? | Compare trigger coverage, actual fixes, completion, time and cost on matched tasks. |
+| Intervention | What change could address that cause? | Link the reported trigger to a check on the final revision. Report any check that could not run. |
+| Verification | Did the change help on comparable work? | Compare trigger coverage, unsupported completion claims and independent repair results on matched bugs. |
 
 The execution framework produces records. Trajectory Harness supplies analysis and reporting
 mechanisms. This skill guides investigation using the consuming project's entrypoints, recordings
 and criteria. Consult project instructions and [Quality concepts](../../CONCEPTS.md) for ownership,
 capability states and evidence boundaries. Confirm available inputs and clarify material ambiguity.
 
-Use the relevant [domain guide](#domain-specific-analysis) at any stage. Respect the requested
-scope. Inspecting a saved result does not authorize recollection, reevaluation, rerunning the agent
-or changing behavior or evaluation assets.
+Respect the requested scope. Inspecting a saved result does not authorize recollection,
+reevaluation, rerunning the agent or changing behavior or evaluation assets.
+
+### Domain-specific analysis
+
+Choose the domain by the goal of the recorded work. For the current stage, use its general
+guidance and any relevant supplement in `references/domain/<domain>/<stage>.md`. Each supplement
+covers only the judgments or evidence specific to that work. When a stage has no supplement,
+use the general guidance and project criteria directly. Keep thresholds, tool names and release
+decisions with the project.
 
 ## Observation
 
@@ -54,12 +61,18 @@ when crossing perspectives. A Session can serve multiple Jobs and contain severa
 can select fragments of several Sessions. Follow explicit links, report gaps and avoid charging
 shared calls twice.
 
+For coding tasks, [observe the patch](references/domain/coding/observation.md) through localization,
+planning, execution and testing. Use the domain metrics and smells to examine progress.
+
 ## Evaluation
 
-Use [evaluation](references/evaluation.md) to apply project criteria, rubrics and independent
+Use [evaluation](references/evaluation/criteria.md) to apply project criteria, rubrics and independent
 checks. Record the judgment, evidence, applicable scope and unknowns for each criterion.
 An expensive success may satisfy the task and still merit investigation. A run-level verdict
 requires a declared policy.
+
+For bug fixes, [evaluate the patch and its verification separately](references/domain/coding/evaluation.md).
+A missing check can leave correctness unknown even when the verification process clearly fell short.
 
 ### Good, Fast, Cheap for agents
 
@@ -77,15 +90,18 @@ improve all three. Use project priorities for trade-offs.
 
 ## Diagnosis
 
-Use [diagnosis](references/diagnosis.md) to select examples and counterexamples, investigate an
+Use [diagnosis](references/diagnosis/investigation.md) to select examples and counterexamples, investigate an
 unexpected pattern or test a hypothesis. Trace the affected result back to the earliest supported
 deviation and forward through missed corrections to delivery. Inspect what reached the model,
 what each action returned and what changed in the next decision. Include recovered failures.
 Separate supported causes from competing explanations and state what could disprove them.
 
+For coding tasks, [trace the failure](references/domain/coding/diagnosis.md) through the diff,
+selected tests and assertions to separate a broken patch from a weak check.
+
 ## Intervention
 
-When asked to optimize, [choose one problem](references/diagnosis.md#choose-one-next-problem)
+When asked to optimize, [choose one problem](references/diagnosis/investigation.md#choose-one-next-problem)
 without dropping other material findings. Match the change to the supported mechanism and predict
 how behavior should change. Check project-owned criteria or infrastructure when the evidence
 points there.
@@ -99,23 +115,10 @@ points there.
 
 ## Verification
 
-Use [controlled comparisons](references/verification.md) to test one principal change. Re-scoring
+Use [controlled comparisons](references/verification/experiments.md) to test one principal change. Re-scoring
 fixed evidence tests changes to an evaluator. To verify an agent change, compare new executions
 on aligned inputs with stable criteria. Check the predicted behavior, Good, Fast, Cheap, completion
 and evidence coverage. Report trade-offs and remaining uncertainty.
-
-## Domain-specific analysis
-
-Choose by the goal of the recorded work. A domain can supply its own behavior model, metrics,
-smells, rubrics, diagnostic questions, interventions and verification cases. Read the relevant
-section for the current question. Use general methods and available project evidence when a
-domain guide is absent. Keep project thresholds, tooling and release decisions with the project.
-
-For [coding agents](references/domains/coding.md), inspect [metrics](references/domains/coding.md#metrics)
-and [smells](references/domains/coding.md#smells) in the context of the patch. Apply the
-[bug-fix rubric](references/domains/coding.md#evaluation) and [trace missed checks](references/domains/coding.md#diagnosis).
-Follow the [intervention](references/domains/coding.md#intervention) and
-[verification](references/domains/coding.md#verification) example when testing a change.
 
 ## Reporting
 

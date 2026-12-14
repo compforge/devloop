@@ -9,7 +9,7 @@ Keep the dimensions visible together instead of collapsing them into an undeclar
   or an intermediate review is not automatically ground truth. Finding count and successful tool status
   alone do not measure quality. Precision needs adjudicated outputs; recall also needs evidence
   about relevant omissions. When effect falls short, follow
-  [effect diagnosis](../diagnosis.md#trace-effect-loss-to-its-cause) to locate the deviation and explain
+  [effect diagnosis](../diagnosis/investigation.md#trace-effect-loss-to-its-cause) to locate the deviation and explain
   its cause; outcome scores alone cannot identify which decision or mechanism needs changing.
 - **Fast:** measure elapsed time to the required outcome, with observed start and end boundaries.
   For interactive answers, measure from user submission to the first visible answer token and

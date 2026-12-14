@@ -1,8 +1,8 @@
 # Verification through controlled experiments
 
-Use [evidence](observation/evidence.md#reuse-the-right-artifact) to select what stays fixed.
-Define the primary [metric](observation/metrics.md), the expected behavior change and acceptable
-trade-offs before interpreting results. Use [evaluation](evaluation.md) to check
+Use [evidence](../observation/evidence.md#reuse-the-right-artifact) to select what stays fixed.
+Define the primary [metric](../observation/metrics.md), the expected behavior change and acceptable
+trade-offs before interpreting results. Use [evaluation](../evaluation/criteria.md) to check
 criterion versions and coverage.
 
 ## Choose the comparison
@@ -20,6 +20,10 @@ when stochastic outcomes affect the conclusion. Evaluation-model cost is separat
 For a deterministic adapter, result filter, output compressor or partitioner, first replay identical
 captured inputs through both versions. This measures the transform. If it changes what agents
 observe, follow with aligned agent executions to check effect, elapsed time, completion and total cost.
+
+When changing completion criteria, include cases where a prerequisite is unavailable. Check
+whether the agent reports the limitation and whether unsupported success claims decrease. When
+changing a verifier, compare judgments on fixed known-good and known-bad outputs first.
 
 ## Compare outcomes
 

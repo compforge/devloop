@@ -3,11 +3,11 @@
 Use this reference when Session or Job evidence points to budgets, retries, state, termination,
 concurrency or handoffs. [Observation](../observation/views.md) defines the SessionView and JobView inspection
 model; [Metrics](../observation/metrics.md#cost-attribution) covers attribution. Use
-[controlled experiments](../verification.md) to verify improvements.
+[controlled experiments](../verification/experiments.md) to verify improvements.
 
 ## Progress within a Session
 
-Use the [per-turn evidence table](../diagnosis.md#inspect-progress) where native turn boundaries exist, or its
+Use the [per-turn evidence table](../diagnosis/investigation.md#inspect-progress) where native turn boundaries exist, or its
 call/Operation equivalent. Inspect what the model received, what it decided, actual tool outcomes
 and what survived into subsequent context. Model latency can dominate, but measure context
 preparation, model and tool time before selecting a change.

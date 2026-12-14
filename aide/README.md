@@ -1,8 +1,8 @@
 # Aide for Codex
 
-Your Codex history records what you and Codex discussed. In the meantime, teammates may have agreed on a design in chat, merged a fix, or deployed a new version. Your personal agent, Aide, organizes updates from connected systems into a Topic tree that Codex can consult across workspaces.
+Think of Aide as a personal assistant who keeps up with your work across connected systems. When you’d ask “Has anyone looked into this?” or “What did we decide?”, Codex can check Aide’s records for you. Sometimes there’s an answer, sometimes just a lead, and sometimes nothing yet.
 
-For example, you might say “Let’s pick up yesterday’s failed import.” Through `aide:context`, Codex can find a teammate’s note that a fix was deployed overnight, then check the latest import run to see whether it succeeded.
+Suppose you say “Let’s pick up yesterday’s failed import.” Aide might have a teammate’s note about an overnight fix. Codex can follow that lead and check the latest import run. If Aide has no update, Codex can still go straight to the run logs.
 
 The plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
 

@@ -16,7 +16,11 @@ export async function validationHistory(repo) {
             let sourceState = "unknown";
             if (current?.complete && run.inputs?.complete)
                 sourceState = current.digest === run.inputs.snapshot ? "unchanged" : "changed";
-            return { runID: run.runID, component: run.component, check: run.check, status: run.status,
+            // The SDK only exposes a state when the writer recorded its comparison.
+            const verification = "inputVerification" in run ? run.inputVerification : undefined;
+            const inputState = verification && typeof verification === "object" && "state" in verification
+                ? verification.state : undefined;
+            return { inputState, runID: run.runID, component: run.component, check: run.check, status: run.status,
                 scope: run.scope, startedAt: run.startedAt, inputsConsistent: run.inputsConsistent,
                 sourceState, inputsComplete: run.inputs?.complete ?? false };
         });

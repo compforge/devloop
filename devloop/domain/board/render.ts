@@ -44,7 +44,8 @@ export function renderFact(type: FactType, payload: Readonly<Row>): string {
       let source = "source comparison unavailable";
       if (run.sourceState === "changed") source = "source changed since this run";
       else if (run.sourceState === "unchanged") source = "source unchanged";
-      const consistency = run.inputsConsistent === false ? "; inputs changed during execution" : "";
+      const consistency = run.inputState === "changed" ? "; inputs changed during execution"
+        : run.inputsConsistent === false ? "; input consistency unverified" : "";
       return `  - ${text(run.component)} ${text(run.check)}: ${text(run.status)} (${text(run.scope)}), ${text(run.startedAt)}; ${source}${consistency}; run ${text(run.runID)}`;
     });
     return [`Validation history (${number(payload.total)} retained runs; historical results, not current validation):`, ...lines].join("\n");

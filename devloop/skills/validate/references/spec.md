@@ -86,7 +86,7 @@ command completion versus validation coverage and evidence. Read
 |---|---|
 | Exit 0, `outcome: succeeded`, `data.passed`, `data.complete`, `data.inputsConsistent` all true | Accept only the reported check scope; focused success is not full coverage. |
 | A check failed, even without a top-level `error` | Report its diagnostics/output and repair the failure; preserve other check results. |
-| `inputsConsistent: false` | Passing checks do not validate the current inputs. |
+| `inputsConsistent: false` | Passing checks do not validate the current inputs. Only `inputVerification.state: changed` confirms a mismatch. For `unknown`, inspect the interrupted phase and timeout before deciding to retry. |
 | Missing targets, skipped or unavailable checks | Describe the uncovered checks; do not call them passing. |
 | Plan or history result | Planning/prior evidence only; not a newly executed validation round. |
 | Successful checks but output export failed | Preserve the checks and report the export failure separately. |

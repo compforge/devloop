@@ -13950,7 +13950,7 @@ function renderFact(type, payload) {
       let source = "source comparison unavailable";
       if (run2.sourceState === "changed") source = "source changed since this run";
       else if (run2.sourceState === "unchanged") source = "source unchanged";
-      const consistency = run2.inputsConsistent === false ? "; inputs changed during execution" : "";
+      const consistency = run2.inputState === "changed" ? "; inputs changed during execution" : run2.inputsConsistent === false ? "; input consistency unverified" : "";
       return `  - ${text4(run2.component)} ${text4(run2.check)}: ${text4(run2.status)} (${text4(run2.scope)}), ${text4(run2.startedAt)}; ${source}${consistency}; run ${text4(run2.runID)}`;
     });
     return [`Validation history (${number2(payload.total)} retained runs; historical results, not current validation):`, ...lines].join("\n");
@@ -13987,7 +13987,10 @@ async function validationHistory(repo) {
     const runs = history.runs.map((run2) => {
       let sourceState = "unknown";
       if (current?.complete && run2.inputs?.complete) sourceState = current.digest === run2.inputs.snapshot ? "unchanged" : "changed";
+      const verification = "inputVerification" in run2 ? run2.inputVerification : void 0;
+      const inputState = verification && typeof verification === "object" && "state" in verification ? verification.state : void 0;
       return {
+        inputState,
         runID: run2.runID,
         component: run2.component,
         check: run2.check,

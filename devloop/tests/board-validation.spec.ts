@@ -103,3 +103,20 @@ it("projects native history and invalidates the source comparison after an edit"
     expect(unavailable).not.toContain("no retained runs");
   } finally {rmSync(home,{recursive:true,force:true});}
 });
+
+// @case A missing final snapshot does not prove the inputs changed.
+it.each([
+  ["changed", "inputs changed during execution"],
+  ["unknown", "input consistency unverified"],
+  [undefined, "input consistency unverified"],
+] as const)("renders validation evidence for %s", async (state, expected) => {
+  const run = {runID: "ID", checkout: root, component: ".", check: "test", scope: "focused", status: "passed",
+    startedAt: "2026-11-12T00:00:00Z", durationSeconds: 1, inputID: "input", reuseCount: 0,
+    inputsConsistent: false, inputVerification: state && {state}};
+  vi.spyOn(repokit, "listValidationRuns").mockResolvedValue({
+    repository: root, runs: [run], total: 1, limit: 3, offset: 0, hasMore: false,
+  });
+  const rendered = renderFact("repo.validation", await validationHistory(root));
+  expect(rendered).toContain(expected);
+  if (state !== "changed") expect(rendered).not.toContain("inputs changed during execution");
+});

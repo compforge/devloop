@@ -1,6 +1,6 @@
 ---
 name: trajectory
-description: Show SessionView as text in chat or TUI (loop view or agent view), inspect JobView and outline Prompt View. Observe trajectory metrics and smells, evaluate Good, Fast, Cheap, diagnose agent failures and avoidable work, and verify interventions. Includes coding agent analysis and rubrics.
+description: Show SessionView as text in chat or TUI (loop view or agent view), inspect JobView and outline Prompt View. Rank trajectories and jobs by score, observe metrics and smells, evaluate Good, Fast, Cheap, diagnose agent failures and avoidable work, and verify interventions. Includes coding agent analysis and rubrics.
 ---
 
 # Trajectory Quality
@@ -70,6 +70,10 @@ Use [evaluation](references/evaluation/criteria.md) to apply project criteria, r
 checks. Record the judgment, evidence, applicable scope and unknowns for each criterion.
 An expensive success may satisfy the task and still merit investigation. A run-level verdict
 requires a declared policy.
+
+For score design, ranking or comparing high and low scoring examples, use
+[trajectory and Job scoring](references/evaluation/scoring.md). The project chooses the policy,
+Quality Harness computes it, and the report shows contributions and links to evidence.
 
 For bug fixes, [evaluate the patch and its verification separately](references/domain/coding/evaluation.md).
 A missing check can leave correctness unknown even when the verification process clearly fell short.

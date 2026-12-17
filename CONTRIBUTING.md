@@ -10,6 +10,7 @@
 ├── .codex-plugin/plugin.json      # Codex manifest（支持 Codex 时必需）
 ├── skills/                        # 可选：SKILL.md 子目录
 ├── commands/                      # 可选：slash 命令
+├── adapters/                      # 可选：按宿主组织的操作入口
 ├── domain/                        # 可选：领域模型、状态变化与生命周期规则
 ├── lib/                           # 可选：CLI-agnostic 技术能力与外部适配
 ├── hooks/                         # 可选：hook 脚本 + hooks.json
@@ -19,20 +20,13 @@
 └── .version-bump.json             # 可选：多 manifest 同步版本号
 ```
 
-## 设计理念约束
+## 跨 CLI 设计
 
-每个 plugin 都应遵循 [AGENTS.md](./AGENTS.md) 里的"动作-行为-状态"三元组：
+从用户要完成的操作出发，为每个 plugin 选择接入方式。
 
-1. **动作 (Action)**：明确你的 plugin 拦截或响应哪些事件（PreToolUse/PostToolUse/Stop/UserPromptSubmit）
-2. **行为 (Behavior)**：分清三类——硬规则校验 / 副作用触发 / 状态更新 + 注入
-3. **状态 (State)**：如有跨 hook 共享状态，存到 `.devloop/context.json`（如果本插件复用 devloop 的状态总线）或自己的状态文件
-
-## 跨 CLI 友好
-
-- **领域模型与状态变化放 `domain/`**：归属看事实/生命周期的 owner；被 hooks/scripts 复用是结果，不是唯一判据
-- **技术能力放 `lib/`**：Git、外部 API、配置、解析等实现 seam 不与领域对象混放；不要另建语义模糊的 `common/`
-- **manifest 各自一份**：`.claude-plugin/plugin.json` / `.codex-plugin/plugin.json` 等
-- **skills / commands 两个 CLI 兼容**：SKILL.md 格式两边都用；commands frontmatter 各 CLI 略有差异，按需调整
+- **纯 skill**。在 `skills/` 维护一份内容。按宿主设置 manifest、slash command 或原生 skill 注册，安装路径在入口解析。
+- **带运行时的 plugin**。由自己的 core 定义概念、规则、状态和 API。各宿主 adapter 订阅事件、读取参数、调用 core，再把结果转换成宿主响应。业务行为由 core 统一实现。参考 [devloop 的操作 API](devloop/core.ts) 和 [各宿主入口](devloop/docs/harness-adapters.md)。
+- **验收**。用实际分发的入口验证支持的操作。对同一操作，检查不同宿主得到一致的业务结果。宿主提供的信号不同，按能力说明差异和降级方式。
 
 ## 注册到 marketplace
 
@@ -44,7 +38,4 @@
 
 ## Hook 编写规范
 
-- Hook 脚本放 `<plugin>/hooks/`，命名按事件类型前缀：`pretool_*` / `posttool_*` / `stop_*` / `userprompt_*`
-- Hook 注册在 `<plugin>/hooks/hooks.json`
-- hooks/scripts 作为驱动 adapter 调用 `domain/` 与 `lib/`；两层都不反向依赖入口，hook 专属协议/policy 留 `hooks/`，工作流编排留 `scripts/`
-- 失败兜底：hook 报错时 `sys.exit(0)` 输出空 JSON，**不要阻塞用户**
+在对应宿主的 manifest 或原生 plugin API 中注册事件。使用共享 manifest 时，逐一核对各宿主的事件、matcher 和输出协议。测试从注册命令或原生回调进入，覆盖准入决定、成功与失败终态、会话释放。devloop 的进程 hook 采用 fail-open，协议和本地状态异常时返回空 JSON，明确的拒绝按宿主协议返回。

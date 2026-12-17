@@ -17,12 +17,7 @@ instances live here:
   to mutate a checkout owns it across Claude, Codex, and DSH; guests are routed
   to a worktree.
 
-Identity: hooks pass the payload session_id; scripts self-identify via the CLI's
-session id environment when one is exported (Claude Code uses CLAUDE_CODE_SESSION_ID;
-Codex uses CODEX_THREAD_ID, with CODEX_SESSION_ID retained as a compatibility fallback;
-TRAE CLI uses TRAECLI_THREAD_ID, with TRAECLI_SESSION_ID as a compatibility fallback).
-The TypeScript hook runtime labels TRAE from the host-specific __PLUGIN_DIR__
-substitution, so both sides must keep producing the same `trae:<thread>` owner id.
+The shell adapter resolves the same harness and session id as the TypeScript hook.
 """
 
 from __future__ import annotations
@@ -31,60 +26,14 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass
 from pathlib import Path
 
 from repokit.cli import run as run_repocli
 from repokit.git import state as git_state
+
+from host import SessionIdentity, current_identity, writer_pid
 from . import base, store
 from .base import ACTIVE_REPO_TTL_SEC
-
-
-@dataclass(frozen=True)
-class SessionIdentity:
-    """The harness/session pair that owns session-scoped devloop state."""
-
-    harness: str
-    session_id: str
-
-    @classmethod
-    def from_hook(cls, session_id: str, *, is_codex: bool) -> SessionIdentity:
-        return cls("codex" if is_codex else "claude", session_id or "")
-
-    @classmethod
-    def from_env(cls) -> SessionIdentity:
-        if os.environ.get("DEVLOOP_HARNESS") == "opencode" and os.environ.get("DEVLOOP_SESSION_ID"):
-            return cls("opencode", os.environ["DEVLOOP_SESSION_ID"])
-        if os.environ.get("DSH_SHELL") == "1" and os.environ.get("DSH_SESSION_ID"):
-            return cls("dsh", os.environ["DSH_SESSION_ID"])
-        if conversation_id := os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
-            return cls("antigravity", conversation_id)
-        # TRAE CLI is a Codex-compatible host but exports its own stable thread
-        # id; check it before the Codex variables so a TRAE shell is not labeled
-        # codex when both families happen to be present.
-        trae_id = (
-            os.environ.get("TRAECLI_THREAD_ID", "")
-            or os.environ.get("TRAECLI_SESSION_ID", "")
-        )
-        if trae_id:
-            return cls("trae", trae_id)
-        # Codex exports the stable thread id to model-run commands. Keep
-        # CODEX_SESSION_ID as a compatibility fallback for older runtimes.
-        codex_id = (
-            os.environ.get("CODEX_THREAD_ID", "")
-            or os.environ.get("CODEX_SESSION_ID", "")
-        )
-        if codex_id:
-            return cls("codex", codex_id)
-        claude_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-        if claude_id:
-            return cls("claude", claude_id)
-        return cls("unknown", "")
-
-
-def current_identity() -> SessionIdentity:
-    """Best-effort identity for scripts running outside a hook payload."""
-    return SessionIdentity.from_env()
 
 
 def _session_key(session_id: str | None) -> str:
@@ -374,11 +323,6 @@ def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bo
     result = _writer(repo, "release", ["--owner", writer_id(harness, session_id)])
     legacy = _release_legacy(repo, session_id, harness=harness)
     return result["action"] == "released" or legacy
-
-
-def writer_pid(harness: str) -> int:
-    """Use an expiry-based writer for Antigravity's short-lived shell processes."""
-    return 0 if harness == "antigravity" else os.getppid()
 
 
 def acquire(repo: str | Path, session_id: str, branch: str, *, harness: str = "claude",

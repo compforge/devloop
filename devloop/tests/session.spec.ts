@@ -3,8 +3,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { recordToolCall } from "../adapters/process-hooks.js";
-import { acquireOwner, foreignOwner, identityFromEnvironment, readOwner, releaseOwner } from "../domain/context/session.js";
+import { runProcessHook } from "../adapters/process-hooks.js";
+import { claudeProcessAdapter } from "../adapters/claude/index.js";
+import { codexProcessAdapter } from "../adapters/codex/index.js";
+import { traeProcessAdapter } from "../adapters/trae/index.js";
+import { BoardRuntime as LegacyBoard } from "../index.js";
+import { BoardRuntime } from "../core.js";
+import { identityFromEnvironment } from "../adapters/npm.js";
+import { acquireOwner, foreignOwner, readOwner, releaseOwner } from "../domain/context/session.js";
 
 const roots: string[] = [];
 function temporaryRoot(prefix: string): string {
@@ -17,6 +23,20 @@ afterEach(() => {
 });
 
 describe("shared session state", () => {
+  it("uses only the supplied session in core and keeps environment defaults at the npm entrypoint", async () => {
+    const cwd = temporaryRoot("devloop-board-identity-");
+    execFileSync("git", ["init", "-q", cwd]);
+    vi.stubEnv("DEVLOOP_HARNESS", "opencode");
+    vi.stubEnv("DEVLOOP_SESSION_ID", "outer");
+    try {
+      const board = await BoardRuntime.forSession({ cwd, harness: "sample", sessionId: "" });
+      expect(board?.session).toEqual({ harness: "sample", sessionId: "anon" });
+      const legacy = await LegacyBoard.resolve(cwd);
+      expect(legacy).toBeInstanceOf(LegacyBoard);
+      expect(legacy?.session).toEqual({ harness: "claude", sessionId: "outer" });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("enforces one checkout owner across different harnesses", () => {
     const root = temporaryRoot("devloop-owner-");
     execFileSync("git", ["init", "-q", root]);
@@ -30,15 +50,15 @@ describe("shared session state", () => {
     expect(releaseOwner(root, claude)).toBe(true);
   });
 
-  it("records tool timing from the TypeScript hook runtime", () => {
+  it("records tool timing from the TypeScript hook runtime", async () => {
     const root = temporaryRoot("devloop-tools-");
     execFileSync("git", ["init", "-q", root]);
     const base = {
       tool_name: "Bash", tool_input: { command: "git status" }, cwd: root,
       session_id: "session", tool_use_id: "call-1",
     };
-    recordToolCall({ ...base, hook_event_name: "PreToolUse" }, "codex");
-    recordToolCall({ ...base, hook_event_name: "PostToolUse" }, "codex");
+    await runProcessHook({ ...base, hook_event_name: "PreToolUse" }, codexProcessAdapter);
+    await runProcessHook({ ...base, hook_event_name: "PostToolUse" }, codexProcessAdapter);
     const rows = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows).toMatchObject([
       { phase: "started", harness: "codex", call_id: "call-1" },
@@ -46,14 +66,14 @@ describe("shared session state", () => {
     ]);
   });
 
-  it("retains valid tool-call anchors when another observed path is unavailable", () => {
+  it("retains valid tool-call anchors when another observed path is unavailable", async () => {
     const root = temporaryRoot("devloop-tool-anchors-");
     execFileSync("git", ["init", "-q", root]);
-    recordToolCall({
+    await runProcessHook({
       hook_event_name: "PreToolUse", tool_name: "Bash", cwd: root,
       tool_input: { command: "git status", path: join(root, "missing", "file.ts") },
       tool_use_id: "mixed-anchors",
-    }, "claude");
+    }, claudeProcessAdapter);
     const rows = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows).toMatchObject([{ phase: "started", call_id: "mixed-anchors" }]);
   });
@@ -70,44 +90,40 @@ describe("shared session state", () => {
     { name: "MCP success", tool: "mcp__example__check", response: { content: [], isError: false }, outcome: "succeeded" },
     { name: "MCP success with omitted error flag", tool: "mcp__example__check", response: { content: [{ type: "text", text: "Exit code: 1" }] }, outcome: "succeeded" },
     { name: "unrelated function output", tool: "example", response: "Exit code: 1\nOutput:\nexample", outcome: "succeeded" },
-  ])("records Codex $name without storing tool output", ({ tool, response, outcome }) => {
+  ])("records Codex $name without storing tool output", async ({ tool, response, outcome }) => {
     const root = temporaryRoot("devloop-codex-outcome-");
     execFileSync("git", ["init", "-q", root]);
     const base = {
       tool_name: tool, tool_input: { command: "true" }, cwd: root,
       session_id: "session", tool_use_id: "call-result",
     };
-    recordToolCall({ ...base, hook_event_name: "PreToolUse" }, "codex");
-    recordToolCall({ ...base, hook_event_name: "PostToolUse", tool_response: response }, "codex");
+    await runProcessHook({ ...base, hook_event_name: "PreToolUse" }, codexProcessAdapter);
+    await runProcessHook({ ...base, hook_event_name: "PostToolUse", tool_response: response }, codexProcessAdapter);
     const rows = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows).toHaveLength(2);
     expect(rows[1]).toMatchObject({ phase: "finished", outcome, call_id: "call-result", duration_ms: expect.any(Number) });
     expect(rows[1]).not.toHaveProperty("tool_response");
   });
 
-  it.each(["claude", "dsh", "trae"] as const)("keeps %s outcomes based on its native event", (harness) => {
+  it.each([claudeProcessAdapter, traeProcessAdapter])("keeps $harness outcomes based on its native event", async (adapter) => {
     const root = temporaryRoot("devloop-native-outcome-");
     execFileSync("git", ["init", "-q", root]);
     const base = { tool_name: "Bash", tool_input: { command: "true" }, cwd: root };
-    recordToolCall({ ...base, hook_event_name: "PostToolUse", tool_response: "Exit code: 1\nOutput:\nexample" }, harness);
-    recordToolCall({ ...base, hook_event_name: "PostToolUseFailure" }, harness);
+    await runProcessHook({ ...base, hook_event_name: "PostToolUse", tool_response: "Exit code: 1\nOutput:\nexample" }, adapter);
+    await runProcessHook({ ...base, hook_event_name: "PostToolUseFailure" }, adapter);
     const rows = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows.map((row) => row.outcome)).toEqual(["succeeded", "failed"]);
   });
 });
 
 describe("TRAE session identity", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
-
   it("uses TRAECLI_THREAD_ID before inherited Codex variables", () => {
-    vi.stubEnv("TRAECLI_THREAD_ID", "01a27eec-thread");
-    vi.stubEnv("CODEX_THREAD_ID", "inherited-codex");
-    expect(identityFromEnvironment()).toEqual({ harness: "trae", sessionId: "01a27eec-thread" });
+    const env = { TRAECLI_THREAD_ID: "01a27eec-thread", CODEX_THREAD_ID: "inherited-codex" };
+    expect(identityFromEnvironment(env)).toEqual({ harness: "trae", sessionId: "01a27eec-thread" });
   });
 
   it("falls back to TRAECLI_SESSION_ID when thread id is empty", () => {
-    vi.stubEnv("TRAECLI_THREAD_ID", "");
-    vi.stubEnv("TRAECLI_SESSION_ID", "trae-session");
-    expect(identityFromEnvironment()).toEqual({ harness: "trae", sessionId: "trae-session" });
+    const env = { TRAECLI_THREAD_ID: "", TRAECLI_SESSION_ID: "trae-session" };
+    expect(identityFromEnvironment(env)).toEqual({ harness: "trae", sessionId: "trae-session" });
   });
 });

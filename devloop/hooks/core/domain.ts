@@ -15,7 +15,8 @@ export interface FileChangeTarget {
   readonly kind: "file_change";
   readonly path: string;
   readonly mode: "write" | "edit";
-  readonly toolInput?: Readonly<Record<string, unknown>>;
+  readonly content?: string;
+  readonly edits?: readonly { readonly before: string; readonly after: string; readonly all: boolean }[];
 }
 export type Target = CommandTarget | FileChangeTarget;
 export interface Change { readonly targets: readonly Target[]; readonly cwd: string; readonly tool: string; readonly command: string }

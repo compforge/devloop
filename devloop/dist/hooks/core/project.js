@@ -1,5 +1,4 @@
 import { basename, isAbsolute, resolve } from "node:path";
-const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor", "apply_patch"]);
 function splitShell(command) {
     const parts = [];
     let current = "";
@@ -134,7 +133,7 @@ function commandTarget(words, base) {
     }
     return { kind: "command", argv, workingDirectory, environment, ...(subcommand ? { subcommand } : {}), args, ...(dashC ? { dashC } : {}) };
 }
-function commandTargets(command, base) {
+export function commandTargets(command, base) {
     const targets = [];
     let current = base;
     for (const part of splitShell(command)) {
@@ -265,29 +264,5 @@ export function patchFileChanges(value) {
         }
         return [];
     });
-}
-/** Map each harness payload into the same policy Change. */
-export function projectTool(input) {
-    const { toolName, toolInput, cwd } = input;
-    if (toolName === "Bash" || toolName === "bash" || toolName === "shell" || toolName === "exec_command") {
-        const command = typeof toolInput.command === "string" ? toolInput.command : typeof toolInput.cmd === "string" ? toolInput.cmd : "";
-        const configured = typeof toolInput.workdir === "string" && toolInput.workdir.trim() ? toolInput.workdir : undefined;
-        const path = configured ? (isAbsolute(configured) ? configured : resolve(cwd, configured)) : input.harness === "codex" && toolName === "Bash" ? undefined : cwd;
-        return { targets: commandTargets(command, { ...(path ? { path } : {}), source: configured ? "tool workdir" : "hook cwd" }), cwd, tool: toolName, command };
-    }
-    if (toolName === "apply_patch" || input.harness === "opencode" && toolName === "patch") {
-        const patch = toolInput.patchText ?? toolInput.patch ?? toolInput.input ?? toolInput.command;
-        return { targets: patchFileChanges(patch), cwd, tool: toolName, command: "" };
-    }
-    if (FILE_TOOLS.has(toolName)) {
-        if (toolName === "str_replace_editor" && toolInput.command === "view")
-            return { targets: [], cwd, tool: toolName, command: "" };
-        const path = typeof toolInput.file_path === "string" ? toolInput.file_path
-            : typeof toolInput.notebook_path === "string" ? toolInput.notebook_path
-                : typeof toolInput.path === "string" ? toolInput.path : "";
-        const writing = toolName === "Write" || toolName === "write" || toolName === "str_replace_editor" && toolInput.command === "create";
-        return { targets: path ? [{ kind: "file_change", path, mode: writing ? "write" : "edit", toolInput }] : [], cwd, tool: toolName, command: "" };
-    }
-    return { targets: [], cwd, tool: toolName, command: "" };
 }
 //# sourceMappingURL=project.js.map

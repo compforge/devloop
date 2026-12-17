@@ -97,13 +97,13 @@ var require_identity = __commonJS({
 var require_visit = __commonJS({
   "node_modules/yaml/dist/visit.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
     var REMOVE = /* @__PURE__ */ Symbol("remove node");
     function visit(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity2.isDocument(node)) {
+      if (identity.isDocument(node)) {
         const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -115,12 +115,12 @@ var require_visit = __commonJS({
     visit.REMOVE = REMOVE;
     function visit_(key, node, visitor, path) {
       const ctrl = callVisitor(key, node, visitor, path);
-      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visit_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity2.isCollection(node)) {
+        if (identity.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = visit_(i, node.items[i], visitor, path);
@@ -133,7 +133,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity2.isPair(node)) {
+        } else if (identity.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = visit_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -151,7 +151,7 @@ var require_visit = __commonJS({
     }
     async function visitAsync(node, visitor) {
       const visitor_ = initVisitor(visitor);
-      if (identity2.isDocument(node)) {
+      if (identity.isDocument(node)) {
         const cd = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
         if (cd === REMOVE)
           node.contents = null;
@@ -163,12 +163,12 @@ var require_visit = __commonJS({
     visitAsync.REMOVE = REMOVE;
     async function visitAsync_(key, node, visitor, path) {
       const ctrl = await callVisitor(key, node, visitor, path);
-      if (identity2.isNode(ctrl) || identity2.isPair(ctrl)) {
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
         replaceNode(key, path, ctrl);
         return visitAsync_(key, ctrl, visitor, path);
       }
       if (typeof ctrl !== "symbol") {
-        if (identity2.isCollection(node)) {
+        if (identity.isCollection(node)) {
           path = Object.freeze(path.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
             const ci = await visitAsync_(i, node.items[i], visitor, path);
@@ -181,7 +181,7 @@ var require_visit = __commonJS({
               i -= 1;
             }
           }
-        } else if (identity2.isPair(node)) {
+        } else if (identity.isPair(node)) {
           path = Object.freeze(path.concat(node));
           const ck = await visitAsync_("key", node.key, visitor, path);
           if (ck === BREAK)
@@ -218,31 +218,31 @@ var require_visit = __commonJS({
     function callVisitor(key, node, visitor, path) {
       if (typeof visitor === "function")
         return visitor(key, node, path);
-      if (identity2.isMap(node))
+      if (identity.isMap(node))
         return visitor.Map?.(key, node, path);
-      if (identity2.isSeq(node))
+      if (identity.isSeq(node))
         return visitor.Seq?.(key, node, path);
-      if (identity2.isPair(node))
+      if (identity.isPair(node))
         return visitor.Pair?.(key, node, path);
-      if (identity2.isScalar(node))
+      if (identity.isScalar(node))
         return visitor.Scalar?.(key, node, path);
-      if (identity2.isAlias(node))
+      if (identity.isAlias(node))
         return visitor.Alias?.(key, node, path);
       return void 0;
     }
     function replaceNode(key, path, node) {
       const parent = path[path.length - 1];
-      if (identity2.isCollection(parent)) {
+      if (identity.isCollection(parent)) {
         parent.items[key] = node;
-      } else if (identity2.isPair(parent)) {
+      } else if (identity.isPair(parent)) {
         if (key === "key")
           parent.key = node;
         else
           parent.value = node;
-      } else if (identity2.isDocument(parent)) {
+      } else if (identity.isDocument(parent)) {
         parent.contents = node;
       } else {
-        const pt = identity2.isAlias(parent) ? "alias" : "scalar";
+        const pt = identity.isAlias(parent) ? "alias" : "scalar";
         throw new Error(`Cannot replace node with ${pt} parent`);
       }
     }
@@ -255,7 +255,7 @@ var require_visit = __commonJS({
 var require_directives = __commonJS({
   "node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var visit = require_visit();
     var escapeChars = {
       "!": "%21",
@@ -398,10 +398,10 @@ var require_directives = __commonJS({
         const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
         const tagEntries = Object.entries(this.tags);
         let tagNames;
-        if (doc && tagEntries.length > 0 && identity2.isNode(doc.contents)) {
+        if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
           const tags = {};
           visit.visit(doc.contents, (_key, node) => {
-            if (identity2.isNode(node) && node.tag)
+            if (identity.isNode(node) && node.tag)
               tags[node.tag] = true;
           });
           tagNames = Object.keys(tags);
@@ -426,7 +426,7 @@ var require_directives = __commonJS({
 var require_anchors = __commonJS({
   "node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var visit = require_visit();
     function anchorIsValid(anchor) {
       if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
@@ -473,7 +473,7 @@ var require_anchors = __commonJS({
         setAnchors: () => {
           for (const source of aliasObjects) {
             const ref = sourceObjects.get(source);
-            if (typeof ref === "object" && ref.anchor && (identity2.isScalar(ref.node) || identity2.isCollection(ref.node))) {
+            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
               ref.node.anchor = ref.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
@@ -546,12 +546,12 @@ var require_applyReviver = __commonJS({
 var require_toJS = __commonJS({
   "node_modules/yaml/dist/nodes/toJS.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     function toJS(value, arg, ctx) {
       if (Array.isArray(value))
         return value.map((v, i) => toJS(v, String(i), ctx));
       if (value && typeof value.toJSON === "function") {
-        if (!ctx || !identity2.hasAnchor(value))
+        if (!ctx || !identity.hasAnchor(value))
           return value.toJSON(arg, ctx);
         const data = { aliasCount: 0, count: 1, res: void 0 };
         ctx.anchors.set(value, data);
@@ -577,11 +577,11 @@ var require_Node = __commonJS({
   "node_modules/yaml/dist/nodes/Node.js"(exports) {
     "use strict";
     var applyReviver = require_applyReviver();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     var NodeBase = class {
       constructor(type) {
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: type });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: type });
       }
       /** Create a copy of this node.  */
       clone() {
@@ -592,7 +592,7 @@ var require_Node = __commonJS({
       }
       /** A plain JavaScript representation of this node. */
       toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
-        if (!identity2.isDocument(doc))
+        if (!identity.isDocument(doc))
           throw new TypeError("A document argument is required");
         const ctx = {
           anchors: /* @__PURE__ */ new Map(),
@@ -619,12 +619,12 @@ var require_Alias = __commonJS({
     "use strict";
     var anchors = require_anchors();
     var visit = require_visit();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var Alias = class extends Node.NodeBase {
       constructor(source) {
-        super(identity2.ALIAS);
+        super(identity.ALIAS);
         this.source = source;
         Object.defineProperty(this, "tag", {
           set() {
@@ -646,7 +646,7 @@ var require_Alias = __commonJS({
           nodes = [];
           visit.visit(doc, {
             Node: (_key, node) => {
-              if (identity2.isAlias(node) || identity2.hasAnchor(node))
+              if (identity.isAlias(node) || identity.hasAnchor(node))
                 nodes.push(node);
             }
           });
@@ -708,11 +708,11 @@ var require_Alias = __commonJS({
       }
     };
     function getAliasCount(doc, node, anchors2) {
-      if (identity2.isAlias(node)) {
+      if (identity.isAlias(node)) {
         const source = node.resolve(doc);
         const anchor = anchors2 && source && anchors2.get(source);
         return anchor ? anchor.count * anchor.aliasCount : 0;
-      } else if (identity2.isCollection(node)) {
+      } else if (identity.isCollection(node)) {
         let count = 0;
         for (const item of node.items) {
           const c = getAliasCount(doc, item, anchors2);
@@ -720,7 +720,7 @@ var require_Alias = __commonJS({
             count = c;
         }
         return count;
-      } else if (identity2.isPair(node)) {
+      } else if (identity.isPair(node)) {
         const kc = getAliasCount(doc, node.key, anchors2);
         const vc = getAliasCount(doc, node.value, anchors2);
         return Math.max(kc, vc);
@@ -735,13 +735,13 @@ var require_Alias = __commonJS({
 var require_Scalar = __commonJS({
   "node_modules/yaml/dist/nodes/Scalar.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     var toJS = require_toJS();
     var isScalarValue = (value) => !value || typeof value !== "function" && typeof value !== "object";
     var Scalar = class extends Node.NodeBase {
       constructor(value) {
-        super(identity2.SCALAR);
+        super(identity.SCALAR);
         this.value = value;
       }
       toJSON(arg, ctx) {
@@ -766,7 +766,7 @@ var require_createNode = __commonJS({
   "node_modules/yaml/dist/doc/createNode.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var defaultTagPrefix = "tag:yaml.org,2002:";
     function findTagObject(value, tagName, tags) {
@@ -780,12 +780,12 @@ var require_createNode = __commonJS({
       return tags.find((t) => t.identify?.(value) && !t.format);
     }
     function createNode(value, tagName, ctx) {
-      if (identity2.isDocument(value))
+      if (identity.isDocument(value))
         value = value.contents;
-      if (identity2.isNode(value))
+      if (identity.isNode(value))
         return value;
-      if (identity2.isPair(value)) {
-        const map = ctx.schema[identity2.MAP].createNode?.(ctx.schema, null, ctx);
+      if (identity.isPair(value)) {
+        const map = ctx.schema[identity.MAP].createNode?.(ctx.schema, null, ctx);
         map.items.push(value);
         return map;
       }
@@ -817,7 +817,7 @@ var require_createNode = __commonJS({
             ref.node = node2;
           return node2;
         }
-        tagObj = value instanceof Map ? schema[identity2.MAP] : Symbol.iterator in Object(value) ? schema[identity2.SEQ] : schema[identity2.MAP];
+        tagObj = value instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value) ? schema[identity.SEQ] : schema[identity.MAP];
       }
       if (onTagObj) {
         onTagObj(tagObj);
@@ -841,7 +841,7 @@ var require_Collection = __commonJS({
   "node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Node = require_Node();
     function collectionFromPath(schema, path, value) {
       let v = value;
@@ -885,7 +885,7 @@ var require_Collection = __commonJS({
         const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
         if (schema)
           copy.schema = schema;
-        copy.items = copy.items.map((it) => identity2.isNode(it) || identity2.isPair(it) ? it.clone(schema) : it);
+        copy.items = copy.items.map((it) => identity.isNode(it) || identity.isPair(it) ? it.clone(schema) : it);
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -901,7 +901,7 @@ var require_Collection = __commonJS({
         else {
           const [key, ...rest] = path;
           const node = this.get(key, true);
-          if (identity2.isCollection(node))
+          if (identity.isCollection(node))
             node.addIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -918,7 +918,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
-        if (identity2.isCollection(node))
+        if (identity.isCollection(node))
           return node.deleteIn(rest);
         else
           throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
@@ -932,16 +932,16 @@ var require_Collection = __commonJS({
         const [key, ...rest] = path;
         const node = this.get(key, true);
         if (rest.length === 0)
-          return !keepScalar && identity2.isScalar(node) ? node.value : node;
+          return !keepScalar && identity.isScalar(node) ? node.value : node;
         else
-          return identity2.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+          return identity.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
       }
       hasAllNullValues(allowScalar) {
         return this.items.every((node) => {
-          if (!identity2.isPair(node))
+          if (!identity.isPair(node))
             return false;
           const n = node.value;
-          return n == null || allowScalar && identity2.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
+          return n == null || allowScalar && identity.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
         });
       }
       /**
@@ -952,7 +952,7 @@ var require_Collection = __commonJS({
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
-        return identity2.isCollection(node) ? node.hasIn(rest) : false;
+        return identity.isCollection(node) ? node.hasIn(rest) : false;
       }
       /**
        * Sets a value in this collection. For `!!set`, `value` needs to be a
@@ -964,7 +964,7 @@ var require_Collection = __commonJS({
           this.set(key, value);
         } else {
           const node = this.get(key, true);
-          if (identity2.isCollection(node))
+          if (identity.isCollection(node))
             node.setIn(rest, value);
           else if (node === void 0 && this.schema)
             this.set(key, collectionFromPath(this.schema, rest, value));
@@ -1420,7 +1420,7 @@ var require_stringify = __commonJS({
   "node_modules/yaml/dist/stringify/stringify.js"(exports) {
     "use strict";
     var anchors = require_anchors();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringifyComment = require_stringifyComment();
     var stringifyString = require_stringifyString();
     function createStringifyContext(doc, options) {
@@ -1473,7 +1473,7 @@ var require_stringify = __commonJS({
       }
       let tagObj = void 0;
       let obj;
-      if (identity2.isScalar(item)) {
+      if (identity.isScalar(item)) {
         obj = item.value;
         let match2 = tags.filter((t) => t.identify?.(obj));
         if (match2.length > 1) {
@@ -1496,7 +1496,7 @@ var require_stringify = __commonJS({
       if (!doc.directives)
         return "";
       const props = [];
-      const anchor = (identity2.isScalar(node) || identity2.isCollection(node)) && node.anchor;
+      const anchor = (identity.isScalar(node) || identity.isCollection(node)) && node.anchor;
       if (anchor && anchors.anchorIsValid(anchor)) {
         anchors$1.add(anchor);
         props.push(`&${anchor}`);
@@ -1507,9 +1507,9 @@ var require_stringify = __commonJS({
       return props.join(" ");
     }
     function stringify2(item, ctx, onComment, onChompKeep) {
-      if (identity2.isPair(item))
+      if (identity.isPair(item))
         return item.toString(ctx, onComment, onChompKeep);
-      if (identity2.isAlias(item)) {
+      if (identity.isAlias(item)) {
         if (ctx.doc.directives)
           return item.toString(ctx);
         if (ctx.resolvedAliases?.has(item)) {
@@ -1523,15 +1523,15 @@ var require_stringify = __commonJS({
         }
       }
       let tagObj = void 0;
-      const node = identity2.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+      const node = identity.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
       tagObj ?? (tagObj = getTagObject(ctx.doc.schema.tags, node));
       const props = stringifyProps(node, tagObj, ctx);
       if (props.length > 0)
         ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
-      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity2.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
       if (!props)
         return str;
-      return identity2.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
 ${ctx.indent}${str}`;
     }
     exports.createStringifyContext = createStringifyContext;
@@ -1543,23 +1543,23 @@ ${ctx.indent}${str}`;
 var require_stringifyPair = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var stringify2 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyPair({ key, value }, ctx, onComment, onChompKeep) {
       const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
-      let keyComment = identity2.isNode(key) && key.comment || null;
+      let keyComment = identity.isNode(key) && key.comment || null;
       if (simpleKeys) {
         if (keyComment) {
           throw new Error("With simple keys, key nodes cannot have comments");
         }
-        if (identity2.isCollection(key) || !identity2.isNode(key) && typeof key === "object") {
+        if (identity.isCollection(key) || !identity.isNode(key) && typeof key === "object") {
           const msg = "With simple keys, collection cannot be used as a key value";
           throw new Error(msg);
         }
       }
-      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity2.isCollection(key) || (identity2.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
+      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity.isCollection(key) || (identity.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
       ctx = Object.assign({}, ctx, {
         allNullValues: false,
         implicitKey: !explicitKey && (simpleKeys || !allNullValues),
@@ -1600,7 +1600,7 @@ ${indent}:`;
           str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
       }
       let vsb, vcb, valueComment;
-      if (identity2.isNode(value)) {
+      if (identity.isNode(value)) {
         vsb = !!value.spaceBefore;
         vcb = value.commentBefore;
         valueComment = value.comment;
@@ -1612,10 +1612,10 @@ ${indent}:`;
           value = doc.createNode(value);
       }
       ctx.implicitKey = false;
-      if (!explicitKey && !keyComment && identity2.isScalar(value))
+      if (!explicitKey && !keyComment && identity.isScalar(value))
         ctx.indentAtStart = str.length + 1;
       chompKeep = false;
-      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity2.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
+      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
         ctx.indent = ctx.indent.substring(2);
       }
       let valueCommentDone = false;
@@ -1635,7 +1635,7 @@ ${stringifyComment.indentComment(cs, ctx.indent)}`;
           ws += `
 ${ctx.indent}`;
         }
-      } else if (!explicitKey && identity2.isCollection(value)) {
+      } else if (!explicitKey && identity.isCollection(value)) {
         const vs0 = valueStr[0];
         const nl0 = valueStr.indexOf("\n");
         const hasNewline = nl0 !== -1;
@@ -1698,7 +1698,7 @@ var require_log = __commonJS({
 var require_merge = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var MERGE_KEY = "<<";
     var merge = {
@@ -1711,10 +1711,10 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx, key) => (merge.identify(key) || identity2.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+    var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (identity2.isSeq(source))
+      if (identity.isSeq(source))
         for (const it of source.items)
           mergeValue(ctx, map, it);
       else if (Array.isArray(source))
@@ -1725,7 +1725,7 @@ var require_merge = __commonJS({
     }
     function mergeValue(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
-      if (!identity2.isMap(source))
+      if (!identity.isMap(source))
         throw new Error("Merge sources must be maps or map aliases");
       const srcMap = source.toJSON(null, ctx, Map);
       for (const [key, value2] of srcMap) {
@@ -1746,7 +1746,7 @@ var require_merge = __commonJS({
       return map;
     }
     function resolveAliasValue(ctx, value) {
-      return ctx && identity2.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
+      return ctx && identity.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
     }
     exports.addMergeToJSMap = addMergeToJSMap;
     exports.isMergeKey = isMergeKey;
@@ -1761,10 +1761,10 @@ var require_addPairToJSMap = __commonJS({
     var log = require_log();
     var merge = require_merge();
     var stringify2 = require_stringify();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx, map, { key, value }) {
-      if (identity2.isNode(key) && key.addToJSMap)
+      if (identity.isNode(key) && key.addToJSMap)
         key.addToJSMap(ctx, map, value);
       else if (merge.isMergeKey(ctx, key))
         merge.addMergeToJSMap(ctx, map, value);
@@ -1795,7 +1795,7 @@ var require_addPairToJSMap = __commonJS({
         return "";
       if (typeof jsKey !== "object")
         return String(jsKey);
-      if (identity2.isNode(key) && ctx?.doc) {
+      if (identity.isNode(key) && ctx?.doc) {
         const strCtx = stringify2.createStringifyContext(ctx.doc, {});
         strCtx.anchors = /* @__PURE__ */ new Set();
         for (const node of ctx.anchors.keys())
@@ -1825,7 +1825,7 @@ var require_Pair = __commonJS({
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
     var addPairToJSMap = require_addPairToJSMap();
-    var identity2 = require_identity();
+    var identity = require_identity();
     function createPair(key, value, ctx) {
       const k = createNode.createNode(key, void 0, ctx);
       const v = createNode.createNode(value, void 0, ctx);
@@ -1833,15 +1833,15 @@ var require_Pair = __commonJS({
     }
     var Pair = class _Pair {
       constructor(key, value = null) {
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.PAIR });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.PAIR });
         this.key = key;
         this.value = value;
       }
       clone(schema) {
         let { key, value } = this;
-        if (identity2.isNode(key))
+        if (identity.isNode(key))
           key = key.clone(schema);
-        if (identity2.isNode(value))
+        if (identity.isNode(value))
           value = value.clone(schema);
         return new _Pair(key, value);
       }
@@ -1862,7 +1862,7 @@ var require_Pair = __commonJS({
 var require_stringifyCollection = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringify2 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyCollection(collection, ctx, options) {
@@ -1878,14 +1878,14 @@ var require_stringifyCollection = __commonJS({
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment2 = null;
-        if (identity2.isNode(item)) {
+        if (identity.isNode(item)) {
           if (!chompKeep && item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
           if (item.comment)
             comment2 = item.comment;
-        } else if (identity2.isPair(item)) {
-          const ik = identity2.isNode(item.key) ? item.key : null;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (!chompKeep && ik.spaceBefore)
               lines.push("");
@@ -1933,14 +1933,14 @@ ${indent}${line3}` : "\n";
       for (let i = 0; i < items.length; ++i) {
         const item = items[i];
         let comment = null;
-        if (identity2.isNode(item)) {
+        if (identity.isNode(item)) {
           if (item.spaceBefore)
             lines.push("");
           addCommentBefore(ctx, lines, item.commentBefore, false);
           if (item.comment)
             comment = item.comment;
-        } else if (identity2.isPair(item)) {
-          const ik = identity2.isNode(item.key) ? item.key : null;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (ik.spaceBefore)
               lines.push("");
@@ -1948,7 +1948,7 @@ ${indent}${line3}` : "\n";
             if (ik.comment)
               reqNewline = true;
           }
-          const iv = identity2.isNode(item.value) ? item.value : null;
+          const iv = identity.isNode(item.value) ? item.value : null;
           if (iv) {
             if (iv.comment)
               comment = iv.comment;
@@ -2016,16 +2016,16 @@ var require_YAMLMap = __commonJS({
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k = identity2.isScalar(key) ? key.value : key;
+      const k = identity.isScalar(key) ? key.value : key;
       for (const it of items) {
-        if (identity2.isPair(it)) {
+        if (identity.isPair(it)) {
           if (it.key === key || it.key === k)
             return it;
-          if (identity2.isScalar(it.key) && it.key.value === k)
+          if (identity.isScalar(it.key) && it.key.value === k)
             return it;
         }
       }
@@ -2036,7 +2036,7 @@ var require_YAMLMap = __commonJS({
         return "tag:yaml.org,2002:map";
       }
       constructor(schema) {
-        super(identity2.MAP, schema);
+        super(identity.MAP, schema);
         this.items = [];
       }
       /**
@@ -2074,7 +2074,7 @@ var require_YAMLMap = __commonJS({
        */
       add(pair, overwrite) {
         let _pair;
-        if (identity2.isPair(pair))
+        if (identity.isPair(pair))
           _pair = pair;
         else if (!pair || typeof pair !== "object" || !("key" in pair)) {
           _pair = new Pair.Pair(pair, pair?.value);
@@ -2085,7 +2085,7 @@ var require_YAMLMap = __commonJS({
         if (prev) {
           if (!overwrite)
             throw new Error(`Key ${_pair.key} already set`);
-          if (identity2.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
+          if (identity.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
             prev.value.value = _pair.value;
           else
             prev.value = _pair.value;
@@ -2109,7 +2109,7 @@ var require_YAMLMap = __commonJS({
       get(key, keepScalar) {
         const it = findPair(this.items, key);
         const node = it?.value;
-        return (!keepScalar && identity2.isScalar(node) ? node.value : node) ?? void 0;
+        return (!keepScalar && identity.isScalar(node) ? node.value : node) ?? void 0;
       }
       has(key) {
         return !!findPair(this.items, key);
@@ -2134,7 +2134,7 @@ var require_YAMLMap = __commonJS({
         if (!ctx)
           return JSON.stringify(this);
         for (const item of this.items) {
-          if (!identity2.isPair(item))
+          if (!identity.isPair(item))
             throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
         }
         if (!ctx.allNullValues && this.hasAllNullValues(false))
@@ -2157,7 +2157,7 @@ var require_YAMLMap = __commonJS({
 var require_map = __commonJS({
   "node_modules/yaml/dist/schema/common/map.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var YAMLMap = require_YAMLMap();
     var map = {
       collection: "map",
@@ -2165,7 +2165,7 @@ var require_map = __commonJS({
       nodeClass: YAMLMap.YAMLMap,
       tag: "tag:yaml.org,2002:map",
       resolve(map2, onError) {
-        if (!identity2.isMap(map2))
+        if (!identity.isMap(map2))
           onError("Expected a mapping for this tag");
         return map2;
       },
@@ -2182,7 +2182,7 @@ var require_YAMLSeq = __commonJS({
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var toJS = require_toJS();
     var YAMLSeq = class extends Collection.Collection {
@@ -2190,7 +2190,7 @@ var require_YAMLSeq = __commonJS({
         return "tag:yaml.org,2002:seq";
       }
       constructor(schema) {
-        super(identity2.SEQ, schema);
+        super(identity.SEQ, schema);
         this.items = [];
       }
       add(value) {
@@ -2216,7 +2216,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           return void 0;
         const it = this.items[idx];
-        return !keepScalar && identity2.isScalar(it) ? it.value : it;
+        return !keepScalar && identity.isScalar(it) ? it.value : it;
       }
       /**
        * Checks if the collection includes a value with the key `key`.
@@ -2240,7 +2240,7 @@ var require_YAMLSeq = __commonJS({
         if (typeof idx !== "number")
           throw new Error(`Expected a valid index, not ${key}.`);
         const prev = this.items[idx];
-        if (identity2.isScalar(prev) && Scalar.isScalarValue(value))
+        if (identity.isScalar(prev) && Scalar.isScalarValue(value))
           prev.value = value;
         else
           this.items[idx] = value;
@@ -2282,7 +2282,7 @@ var require_YAMLSeq = __commonJS({
       }
     };
     function asItemIndex(key) {
-      let idx = identity2.isScalar(key) ? key.value : key;
+      let idx = identity.isScalar(key) ? key.value : key;
       if (idx && typeof idx === "string")
         idx = Number(idx);
       return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
@@ -2295,7 +2295,7 @@ var require_YAMLSeq = __commonJS({
 var require_seq = __commonJS({
   "node_modules/yaml/dist/schema/common/seq.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var YAMLSeq = require_YAMLSeq();
     var seq = {
       collection: "seq",
@@ -2303,7 +2303,7 @@ var require_seq = __commonJS({
       nodeClass: YAMLSeq.YAMLSeq,
       tag: "tag:yaml.org,2002:seq",
       resolve(seq2, onError) {
-        if (!identity2.isSeq(seq2))
+        if (!identity.isSeq(seq2))
           onError("Expected a sequence for this tag");
         return seq2;
       },
@@ -2657,17 +2657,17 @@ var require_binary = __commonJS({
 var require_pairs = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLSeq = require_YAMLSeq();
     function resolvePairs(seq, onError) {
-      if (identity2.isSeq(seq)) {
+      if (identity.isSeq(seq)) {
         for (let i = 0; i < seq.items.length; ++i) {
           let item = seq.items[i];
-          if (identity2.isPair(item))
+          if (identity.isPair(item))
             continue;
-          else if (identity2.isMap(item)) {
+          else if (identity.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
             const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
@@ -2681,7 +2681,7 @@ ${cn.comment}` : item.comment;
             }
             item = pair;
           }
-          seq.items[i] = identity2.isPair(item) ? item : new Pair.Pair(item);
+          seq.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
         }
       } else
         onError("Expected a sequence for this tag");
@@ -2735,7 +2735,7 @@ ${cn.comment}` : item.comment;
 var require_omap = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var toJS = require_toJS();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -2762,7 +2762,7 @@ var require_omap = __commonJS({
           ctx.onCreate(map);
         for (const pair of this.items) {
           let key, value;
-          if (identity2.isPair(pair)) {
+          if (identity.isPair(pair)) {
             key = toJS.toJS(pair.key, "", ctx);
             value = toJS.toJS(pair.value, key, ctx);
           } else {
@@ -2792,7 +2792,7 @@ var require_omap = __commonJS({
         const pairs$1 = pairs.resolvePairs(seq, onError);
         const seenKeys = [];
         for (const { key } of pairs$1.items) {
-          if (identity2.isScalar(key)) {
+          if (identity.isScalar(key)) {
             if (seenKeys.includes(key.value)) {
               onError(`Ordered maps must not include duplicate keys: ${key.value}`);
             } else {
@@ -2973,7 +2973,7 @@ var require_int2 = __commonJS({
 var require_set = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
@@ -2983,7 +2983,7 @@ var require_set = __commonJS({
       }
       add(key) {
         let pair;
-        if (identity2.isPair(key))
+        if (identity.isPair(key))
           pair = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
           pair = new Pair.Pair(key.key, null);
@@ -2999,7 +2999,7 @@ var require_set = __commonJS({
        */
       get(key, keepPair) {
         const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity2.isPair(pair) ? identity2.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
       }
       set(key, value) {
         if (typeof value !== "boolean")
@@ -3043,7 +3043,7 @@ var require_set = __commonJS({
       tag: "tag:yaml.org,2002:set",
       createNode: (schema, iterable, ctx) => YAMLSet.from(schema, iterable, ctx),
       resolve(map, onError) {
-        if (identity2.isMap(map)) {
+        if (identity.isMap(map)) {
           if (map.hasAllNullValues(true))
             return Object.assign(new YAMLSet(), map);
           else
@@ -3288,7 +3288,7 @@ var require_tags = __commonJS({
 var require_Schema = __commonJS({
   "node_modules/yaml/dist/schema/Schema.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var map = require_map();
     var seq = require_seq();
     var string3 = require_string();
@@ -3301,9 +3301,9 @@ var require_Schema = __commonJS({
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
         this.tags = tags.getTags(customTags, this.name, merge);
         this.toStringOptions = toStringDefaults ?? null;
-        Object.defineProperty(this, identity2.MAP, { value: map.map });
-        Object.defineProperty(this, identity2.SCALAR, { value: string3.string });
-        Object.defineProperty(this, identity2.SEQ, { value: seq.seq });
+        Object.defineProperty(this, identity.MAP, { value: map.map });
+        Object.defineProperty(this, identity.SCALAR, { value: string3.string });
+        Object.defineProperty(this, identity.SEQ, { value: seq.seq });
         this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
       }
       clone() {
@@ -3320,7 +3320,7 @@ var require_Schema = __commonJS({
 var require_stringifyDocument = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var stringify2 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options) {
@@ -3347,7 +3347,7 @@ var require_stringifyDocument = __commonJS({
       let chompKeep = false;
       let contentComment = null;
       if (doc.contents) {
-        if (identity2.isNode(doc.contents)) {
+        if (identity.isNode(doc.contents)) {
           if (doc.contents.spaceBefore && hasDirectives)
             lines.push("");
           if (doc.contents.commentBefore) {
@@ -3402,7 +3402,7 @@ var require_Document = __commonJS({
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var toJS = require_toJS();
     var Schema = require_Schema();
@@ -3417,7 +3417,7 @@ var require_Document = __commonJS({
         this.comment = null;
         this.errors = [];
         this.warnings = [];
-        Object.defineProperty(this, identity2.NODE_TYPE, { value: identity2.DOC });
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.DOC });
         let _replacer = null;
         if (typeof replacer === "function" || Array.isArray(replacer)) {
           _replacer = replacer;
@@ -3453,7 +3453,7 @@ var require_Document = __commonJS({
        */
       clone() {
         const copy = Object.create(_Document.prototype, {
-          [identity2.NODE_TYPE]: { value: identity2.DOC }
+          [identity.NODE_TYPE]: { value: identity.DOC }
         });
         copy.commentBefore = this.commentBefore;
         copy.comment = this.comment;
@@ -3463,7 +3463,7 @@ var require_Document = __commonJS({
         if (this.directives)
           copy.directives = this.directives.clone();
         copy.schema = this.schema.clone();
-        copy.contents = identity2.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+        copy.contents = identity.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
         if (this.range)
           copy.range = this.range.slice();
         return copy;
@@ -3526,7 +3526,7 @@ var require_Document = __commonJS({
           sourceObjects
         };
         const node = createNode.createNode(value, tag, ctx);
-        if (flow && identity2.isCollection(node))
+        if (flow && identity.isCollection(node))
           node.flow = true;
         setAnchors();
         return node;
@@ -3566,7 +3566,7 @@ var require_Document = __commonJS({
        * `true` (collections are always returned intact).
        */
       get(key, keepScalar) {
-        return identity2.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
       }
       /**
        * Returns item at `path`, or `undefined` if not found. By default unwraps
@@ -3575,14 +3575,14 @@ var require_Document = __commonJS({
        */
       getIn(path, keepScalar) {
         if (Collection.isEmptyPath(path))
-          return !keepScalar && identity2.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity2.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+          return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
        */
       has(key) {
-        return identity2.isCollection(this.contents) ? this.contents.has(key) : false;
+        return identity.isCollection(this.contents) ? this.contents.has(key) : false;
       }
       /**
        * Checks if the document includes a value at `path`.
@@ -3590,7 +3590,7 @@ var require_Document = __commonJS({
       hasIn(path) {
         if (Collection.isEmptyPath(path))
           return this.contents !== void 0;
-        return identity2.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3697,7 +3697,7 @@ var require_Document = __commonJS({
       }
     };
     function assertCollection(contents) {
-      if (identity2.isCollection(contents))
+      if (identity.isCollection(contents))
         return true;
       throw new Error("Expected a YAML collection as document contents");
     }
@@ -3968,12 +3968,12 @@ var require_util_flow_indent_check = __commonJS({
 var require_util_map_includes = __commonJS({
   "node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     function mapIncludes(ctx, items, search) {
       const { uniqueKeys } = ctx.options;
       if (uniqueKeys === false)
         return false;
-      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity2.isScalar(a) && identity2.isScalar(b) && a.value === b.value;
+      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
       return items.some((pair) => isEqual(pair.key, search));
     }
     exports.mapIncludes = mapIncludes;
@@ -4186,7 +4186,7 @@ var require_resolve_end = __commonJS({
 var require_resolve_flow_collection = __commonJS({
   "node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4265,7 +4265,7 @@ var require_resolve_flow_collection = __commonJS({
             }
             if (prevItemComment) {
               let prev = coll.items[coll.items.length - 1];
-              if (identity2.isPair(prev))
+              if (identity.isPair(prev))
                 prev = prev.value ?? prev.key;
               if (prev.comment)
                 prev.comment += "\n" + prevItemComment;
@@ -4380,7 +4380,7 @@ var require_resolve_flow_collection = __commonJS({
 var require_compose_collection = __commonJS({
   "node_modules/yaml/dist/compose/compose-collection.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
     var YAMLSeq = require_YAMLSeq();
@@ -4430,7 +4430,7 @@ var require_compose_collection = __commonJS({
       }
       const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
       const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
-      const node = identity2.isNode(res) ? res : new Scalar.Scalar(res);
+      const node = identity.isNode(res) ? res : new Scalar.Scalar(res);
       node.range = coll.range;
       node.tag = tagName;
       if (tag?.format)
@@ -4849,7 +4849,7 @@ var require_resolve_flow_scalar = __commonJS({
 var require_compose_scalar = __commonJS({
   "node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
     "use strict";
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Scalar = require_Scalar();
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -4858,17 +4858,17 @@ var require_compose_scalar = __commonJS({
       const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
       let tag;
       if (ctx.options.stringKeys && ctx.atKey) {
-        tag = ctx.schema[identity2.SCALAR];
+        tag = ctx.schema[identity.SCALAR];
       } else if (tagName)
         tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
       else if (token.type === "scalar")
         tag = findScalarTagByTest(ctx, value, token, onError);
       else
-        tag = ctx.schema[identity2.SCALAR];
+        tag = ctx.schema[identity.SCALAR];
       let scalar;
       try {
         const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
-        scalar = identity2.isScalar(res) ? res : new Scalar.Scalar(res);
+        scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
@@ -4888,7 +4888,7 @@ var require_compose_scalar = __commonJS({
     }
     function findScalarTagByName(schema, value, tagName, tagToken, onError) {
       if (tagName === "!")
-        return schema[identity2.SCALAR];
+        return schema[identity.SCALAR];
       const matchWithTest = [];
       for (const tag of schema.tags) {
         if (!tag.collection && tag.tag === tagName) {
@@ -4907,12 +4907,12 @@ var require_compose_scalar = __commonJS({
         return kt;
       }
       onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
-      return schema[identity2.SCALAR];
+      return schema[identity.SCALAR];
     }
     function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity2.SCALAR];
+      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity.SCALAR];
       if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity2.SCALAR];
+        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
         if (tag.tag !== compat.tag) {
           const ts = directives.tagString(tag.tag);
           const cs = directives.tagString(compat.tag);
@@ -4961,7 +4961,7 @@ var require_compose_node = __commonJS({
   "node_modules/yaml/dist/compose/compose-node.js"(exports) {
     "use strict";
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var composeCollection = require_compose_collection();
     var composeScalar = require_compose_scalar();
     var resolveEnd = require_resolve_end();
@@ -5007,7 +5007,7 @@ var require_compose_node = __commonJS({
       node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
       if (anchor && node.anchor === "")
         onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
-      if (atKey && ctx.options.stringKeys && (!identity2.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+      if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
         onError(tag ?? token, "NON_STRING_KEY", msg);
       }
@@ -5113,7 +5113,7 @@ var require_composer = __commonJS({
     var directives = require_directives();
     var Document = require_Document();
     var errors = require_errors();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var composeDoc = require_compose_doc();
     var resolveEnd = require_resolve_end();
     function getErrorPos(src) {
@@ -5175,9 +5175,9 @@ var require_composer = __commonJS({
 ${comment}` : comment;
           } else if (afterEmptyLine || doc.directives.docStart || !dc) {
             doc.commentBefore = comment;
-          } else if (identity2.isCollection(dc) && !dc.flow && dc.items.length > 0) {
+          } else if (identity.isCollection(dc) && !dc.flow && dc.items.length > 0) {
             let it = dc.items[0];
-            if (identity2.isPair(it))
+            if (identity.isPair(it))
               it = it.key;
             const cb = it.commentBefore;
             it.commentBefore = cb ? `${comment}
@@ -7225,7 +7225,7 @@ var require_public_api = __commonJS({
     var Document = require_Document();
     var errors = require_errors();
     var log = require_log();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var lineCounter = require_line_counter();
     var parser = require_parser();
     function parseOptions(options) {
@@ -7303,7 +7303,7 @@ var require_public_api = __commonJS({
         if (!keepUndefined)
           return void 0;
       }
-      if (identity2.isDocument(value) && !_replacer)
+      if (identity.isDocument(value) && !_replacer)
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
@@ -7323,7 +7323,7 @@ var require_dist = __commonJS({
     var Schema = require_Schema();
     var errors = require_errors();
     var Alias = require_Alias();
-    var identity2 = require_identity();
+    var identity = require_identity();
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     var YAMLMap = require_YAMLMap();
@@ -7341,14 +7341,14 @@ var require_dist = __commonJS({
     exports.YAMLParseError = errors.YAMLParseError;
     exports.YAMLWarning = errors.YAMLWarning;
     exports.Alias = Alias.Alias;
-    exports.isAlias = identity2.isAlias;
-    exports.isCollection = identity2.isCollection;
-    exports.isDocument = identity2.isDocument;
-    exports.isMap = identity2.isMap;
-    exports.isNode = identity2.isNode;
-    exports.isPair = identity2.isPair;
-    exports.isScalar = identity2.isScalar;
-    exports.isSeq = identity2.isSeq;
+    exports.isAlias = identity.isAlias;
+    exports.isCollection = identity.isCollection;
+    exports.isDocument = identity.isDocument;
+    exports.isMap = identity.isMap;
+    exports.isNode = identity.isNode;
+    exports.isPair = identity.isPair;
+    exports.isScalar = identity.isScalar;
+    exports.isSeq = identity.isSeq;
     exports.Pair = Pair.Pair;
     exports.Scalar = Scalar.Scalar;
     exports.YAMLMap = YAMLMap.YAMLMap;
@@ -7371,12 +7371,12 @@ var require_polyfills = __commonJS({
   "node_modules/graceful-fs/polyfills.js"(exports, module) {
     var constants3 = __require("constants");
     var origCwd = process.cwd;
-    var cwd2 = null;
+    var cwd = null;
     var platform = process.env.GRACEFUL_FS_PLATFORM || process.platform;
     process.cwd = function() {
-      if (!cwd2)
-        cwd2 = origCwd.call(process);
-      return cwd2;
+      if (!cwd)
+        cwd = origCwd.call(process);
+      return cwd;
     };
     try {
       process.cwd();
@@ -7385,7 +7385,7 @@ var require_polyfills = __commonJS({
     if (typeof process.chdir === "function") {
       chdir = process.chdir;
       process.chdir = function(d) {
-        cwd2 = null;
+        cwd = null;
         chdir.call(process, d);
       };
       if (Object.setPrototypeOf) Object.setPrototypeOf(process.chdir, chdir);
@@ -8865,12 +8865,12 @@ var require_adapter = __commonJS({
       return newFs;
     }
     function toPromise(method) {
-      return (...args) => new Promise((resolve15, reject) => {
+      return (...args) => new Promise((resolve17, reject) => {
         args.push((err, result2) => {
           if (err) {
             reject(err);
           } else {
-            resolve15(result2);
+            resolve17(result2);
           }
         });
         method(...args);
@@ -8945,9 +8945,6 @@ var require_proper_lockfile = __commonJS({
 
 // hooks/runtime.ts
 import { readFileSync as readFileSync8 } from "node:fs";
-
-// adapters/process-hooks.ts
-import { basename as basename10, dirname as dirname13, isAbsolute as isAbsolute5, resolve as resolve14 } from "node:path";
 
 // domain/repo-layout.ts
 import { existsSync as existsSync3, realpathSync as realpathSync3 } from "node:fs";
@@ -10087,7 +10084,7 @@ var Git = class _Git {
   }
   run(args, input, allowMissing = false, maxBuffer = 16 << 20) {
     this.signal.throwIfAborted();
-    return new Promise((resolve15, reject) => {
+    return new Promise((resolve17, reject) => {
       const child = execFile("git", ["-C", this.root, ...args], {
         env: checkoutEnvironment(),
         encoding: "buffer",
@@ -10098,7 +10095,7 @@ var Git = class _Git {
         if (error && !(allowMissing && error.code === 1))
           reject(error);
         else
-          resolve15(stdout);
+          resolve17(stdout);
       });
       child.stdin?.on("error", () => {
       });
@@ -12829,7 +12826,7 @@ async function inspectHistory(directory, signal, read2) {
   if (process.platform !== "darwin" && process.platform !== "linux")
     throw new Error("Validation history requires Linux or macOS file locking");
   const { flock } = createRequire(import.meta.url)("fs-ext");
-  const lock = (fd, flags) => new Promise((resolve15, reject) => flock(fd, flags, (error) => error ? reject(error) : resolve15()));
+  const lock = (fd, flags) => new Promise((resolve17, reject) => flock(fd, flags, (error) => error ? reject(error) : resolve17()));
   const file2 = await open5(join8(directory, "lock"), "a+", 384);
   let owned = false;
   try {
@@ -12946,56 +12943,56 @@ function replay(events) {
       time(check.checkedAt);
     if (event.schemaVersion !== 2 || !text3(event.checkout) || !id || at.startsWith("0001-01-01T00:00:00") || !["lint", "test"].includes(name))
       fail("Invalid validation history event");
-    const run2 = runs.get(id);
+    const run = runs.get(id);
     if (event.type === "started") {
-      if (run2)
+      if (run)
         fail(`Duplicate run ${id}`);
       runs.set(id, { start: event, check: name, consistent: false, reuseCount: 0 });
     } else if (event.type === "finished") {
-      if (!run2)
+      if (!run)
         continue;
-      if (run2.result || run2.start.checkout !== event.checkout || run2.start.component !== event.component || run2.check !== name || run2.start.inputs !== event.inputs)
+      if (run.result || run.start.checkout !== event.checkout || run.start.component !== event.component || run.check !== name || run.start.inputs !== event.inputs)
         fail(`Invalid completion for run ${id}`);
       if (event.inputsConsistent != null && typeof event.inputsConsistent !== "boolean")
         fail("Invalid input consistency");
-      run2.result = check;
-      run2.finishedAt = at;
-      run2.consistent = event.inputsConsistent === true;
+      run.result = check;
+      run.finishedAt = at;
+      run.consistent = event.inputsConsistent === true;
     } else if (event.type === "reused") {
-      if (!run2)
+      if (!run)
         continue;
-      if (!run2.result || !run2.consistent || run2.result.status !== "passed" || run2.start.checkout !== event.checkout || run2.start.component !== event.component || run2.check !== name)
+      if (!run.result || !run.consistent || run.result.status !== "passed" || run.start.checkout !== event.checkout || run.start.component !== event.component || run.check !== name)
         fail(`Invalid reuse of run ${id}`);
-      run2.reuseCount++;
-      if (!run2.lastReusedAt || compareTime(at, run2.lastReusedAt) > 0)
-        run2.lastReusedAt = at;
+      run.reuseCount++;
+      if (!run.lastReusedAt || compareTime(at, run.lastReusedAt) > 0)
+        run.lastReusedAt = at;
     } else
       fail("Unknown validation history event");
   }
   return runs;
 }
-function result(run2) {
-  const check = object6(run2.result ?? run2.start.check);
-  if (check.runID !== run2.start.run || check.check !== run2.check)
+function result(run) {
+  const check = object6(run.result ?? run.start.check);
+  if (check.runID !== run.start.run || check.check !== run.check)
     fail("History check identity does not match its Run");
-  return { ...check, status: run2.result ? text3(check.status) : "unfinished" };
+  return { ...check, status: run.result ? text3(check.status) : "unfinished" };
 }
-function summary(run2) {
-  const check = result(run2);
+function summary(run) {
+  const check = result(run);
   return {
-    runID: text3(run2.start.run),
-    checkout: text3(run2.start.checkout),
-    component: text3(run2.start.component),
-    check: run2.check,
+    runID: text3(run.start.run),
+    checkout: text3(run.start.checkout),
+    component: text3(run.start.component),
+    check: run.check,
     scope: text3(check.scope),
     status: text3(check.status),
-    startedAt: text3(run2.start.at),
+    startedAt: text3(run.start.at),
     durationSeconds: number(check.durationSeconds),
-    inputsConsistent: run2.result ? run2.consistent : null,
-    inputID: text3(run2.start.inputs),
-    reuseCount: run2.reuseCount,
-    ...run2.finishedAt ? { finishedAt: run2.finishedAt } : {},
-    ...run2.lastReusedAt ? { lastReusedAt: run2.lastReusedAt } : {}
+    inputsConsistent: run.result ? run.consistent : null,
+    inputID: text3(run.start.inputs),
+    reuseCount: run.reuseCount,
+    ...run.finishedAt ? { finishedAt: run.finishedAt } : {},
+    ...run.lastReusedAt ? { lastReusedAt: run.lastReusedAt } : {}
   };
 }
 function budget(options) {
@@ -13050,24 +13047,24 @@ async function listValidationRuns(query) {
     }
     return await inspectHistory(directory, budgetSignal, async (events) => {
       const runs = [];
-      for (const run2 of replay(events).values()) {
+      for (const run of replay(events).values()) {
         budgetSignal.throwIfAborted();
-        if (checkout && run2.start.checkout !== checkout || query.component && run2.start.component !== query.component || query.check && run2.check !== query.check)
+        if (checkout && run.start.checkout !== checkout || query.component && run.start.component !== query.component || query.check && run.check !== query.check)
           continue;
-        const row = summary(run2);
+        const row = summary(run);
         if (!query.status || row.status === query.status)
           runs.push(row);
       }
       runs.sort((a, b) => compareTime(b.startedAt, a.startedAt) || Buffer.compare(Buffer.from(a.runID), Buffer.from(b.runID)));
       const page = runs.slice(offset, offset + limit);
-      const selected = query.includeInputs ? await Promise.all(page.map(async (run2) => {
-        const evidence = await inputEvidence(directory, run2, budgetSignal);
+      const selected = query.includeInputs ? await Promise.all(page.map(async (run) => {
+        const evidence = await inputEvidence(directory, run, budgetSignal);
         const inputs = {
           complete: evidence.inputs !== null,
           diagnostics: evidence.diagnostics,
           ...evidence.inputs ? { snapshot: evidence.inputs.snapshot } : {}
         };
-        return { ...run2, inputs };
+        return { ...run, inputs };
       })) : page;
       budgetSignal.throwIfAborted();
       return { repository: key, runs: selected, total: runs.length, offset, limit, hasMore: offset + limit < runs.length };
@@ -13076,14 +13073,14 @@ async function listValidationRuns(query) {
     throw historyError(error, op, query.repository, signal);
   }
 }
-async function inputEvidence(directory, run2, signal) {
+async function inputEvidence(directory, run, signal) {
   let inputs = null;
   const diagnostics = [];
   try {
-    if (!/^[A-Z2-7]+$/.test(run2.inputID))
+    if (!/^[A-Z2-7]+$/.test(run.inputID))
       fail("Invalid input record ID");
-    const raw = object6(JSON.parse(await readFile3(join9(directory, "inputs", run2.inputID + ".json"), { encoding: "utf8", signal })));
-    if (raw.schemaVersion !== 1 || raw.checkout !== run2.checkout || !text3(raw.snapshot))
+    const raw = object6(JSON.parse(await readFile3(join9(directory, "inputs", run.inputID + ".json"), { encoding: "utf8", signal })));
+    if (raw.schemaVersion !== 1 || raw.checkout !== run.checkout || !text3(raw.snapshot))
       fail("Input manifest identity or schema is invalid");
     object6(raw.files);
     for (const value of Object.values(object6(raw.files))) {
@@ -13190,9 +13187,18 @@ function findAgentsDocument(repo, component) {
   return [component ? join11(component, "AGENTS.md") : "", join11(repo, "AGENTS.md")].find((path) => path && existsSync3(path));
 }
 
-// domain/context/workspace.ts
-import { existsSync as existsSync6, lstatSync as lstatSync2, readdirSync, realpathSync as realpathSync4 } from "node:fs";
-import { join as join13, resolve as resolve7 } from "node:path";
+// domain/workspace.ts
+import { existsSync as existsSync8, statSync as statSync2 } from "node:fs";
+import { join as join16, resolve as resolve10 } from "node:path";
+
+// lib/host.ts
+import { homedir as homedir3 } from "node:os";
+import { join as join13, resolve as resolve6 } from "node:path";
+
+// lib/config.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, writeFileSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname7, isAbsolute, join as join12, resolve as resolve5 } from "node:path";
 
 // lib/git-state.ts
 var PROTECTED_BRANCHES = [/^main$/, /^master$/, /^release$/, /^release.*/, /.*release$/];
@@ -13213,13 +13219,137 @@ function ensureGitExclude(repo, pattern = "/.devloop/") {
   }
 }
 
-// lib/parsers.ts
-import { existsSync as existsSync4, readFileSync as readFileSync2 } from "node:fs";
-import { basename as basename5, dirname as dirname7, isAbsolute, resolve as resolve5 } from "node:path";
-function read(path) {
+// lib/config.ts
+var DEFAULTS = {
+  workspaces: [],
+  lifecycle: { default: { pre_commit: [], post_commit: [] }, repos: {} },
+  arch: {
+    default: {
+      enabled: false,
+      layers: { "/api/": "api", "/service/": "service", "/dao/": "dao", "/model/": "model" },
+      order: ["api", "service", "dao", "model"]
+    },
+    repos: {}
+  }
+};
+function object7(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+function expandPath(value) {
+  let expanded = value.startsWith("~") ? join12(homedir2(), value.slice(1)) : value;
+  expanded = expanded.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, braced, bare) => process.env[braced || bare] ?? "");
+  return expanded;
+}
+function configDirectory() {
+  return process.env.DEVLOOP_CONFIG_DIR ? expandPath(process.env.DEVLOOP_CONFIG_DIR) : join12(homedir2(), ".devloop");
+}
+function configFile() {
+  return join12(configDirectory(), "config.json");
+}
+function deepMerge(base, override) {
+  const result2 = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    const current = result2[key];
+    result2[key] = value !== null && typeof value === "object" && !Array.isArray(value) && current !== null && typeof current === "object" && !Array.isArray(current) ? deepMerge(current, value) : value;
+  }
+  return result2;
+}
+function readJson(path) {
   if (!existsSync4(path)) return void 0;
   try {
-    return readFileSync2(path, "utf8");
+    const parsed = JSON.parse(readFileSync2(path, "utf8"));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function ancestorFiles(root) {
+  const global2 = resolve5(configFile());
+  const home = resolve5(homedir2());
+  const found = [];
+  let current = root;
+  while (true) {
+    const candidate = join12(current, ".devloop", "config.json");
+    if (resolve5(candidate) !== global2 && existsSync4(candidate)) found.push(candidate);
+    if (current === home || current === dirname7(current)) break;
+    current = dirname7(current);
+  }
+  return found.reverse();
+}
+function resolveLayer(layer, repoKeys) {
+  const result2 = { ...layer };
+  for (const name of ["lifecycle", "arch"]) {
+    if (!(name in layer)) continue;
+    const section = object7(layer[name]);
+    let policy = object7(section.default);
+    for (const key of repoKeys) policy = deepMerge(policy, object7(object7(section.repos)[key]));
+    result2[name] = { ...section, default: policy };
+  }
+  return result2;
+}
+function loadConfig2(repo) {
+  const checkout = repo ? resolve5(expandPath(repo)) : void 0;
+  let main;
+  try {
+    main = checkout ? mainRepoRoot(checkout) : void 0;
+  } catch {
+    main = void 0;
+  }
+  const repoKeys = [...new Set([main, checkout].filter((path) => path !== void 0))];
+  const files = [...new Set(repoKeys.flatMap(ancestorFiles))];
+  const global2 = deepMerge(DEFAULTS, readJson(configFile()) ?? {});
+  let result2 = resolveLayer(global2, repoKeys);
+  for (const path of files) result2 = deepMerge(result2, resolveLayer(readJson(path) ?? {}, repoKeys));
+  result2.workspaces = global2.workspaces ?? [];
+  return result2;
+}
+function saveConfig(data) {
+  const path = configFile();
+  mkdirSync2(dirname7(path), { recursive: true });
+  const temporary = `${path}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(data, null, 2)}
+`, "utf8");
+  renameSync(temporary, path);
+}
+function updateConfig(mutate) {
+  const data = deepMerge(DEFAULTS, readJson(configFile()) ?? {});
+  mutate(data);
+  saveConfig(data);
+  return data;
+}
+function workspaces() {
+  const values = deepMerge(DEFAULTS, readJson(configFile()) ?? {}).workspaces;
+  return Array.isArray(values) ? values.filter((value) => typeof value === "string").map(expandPath) : [];
+}
+function setWorkspaces(paths) {
+  updateConfig((data) => {
+    data.workspaces = [...paths];
+  });
+}
+function pullRequestTarget(repo) {
+  const value = object7(loadConfig2(repo).pull_request).target_repository;
+  return typeof value === "string" && value ? value : void 0;
+}
+function architectureConfig(repo) {
+  return object7(object7(loadConfig2(repo).arch).default);
+}
+
+// lib/host.ts
+function isHostHome(path) {
+  const root = resolve6(path);
+  return [
+    process.env.CODEX_HOME ?? join13(homedir3(), ".codex"),
+    process.env.CLAUDE_HOME ?? join13(homedir3(), ".claude")
+  ].some((candidate) => resolve6(expandPath(candidate)) === root);
+}
+
+// lib/parsers.ts
+import { existsSync as existsSync5, readFileSync as readFileSync3 } from "node:fs";
+import { basename as basename5, dirname as dirname8, isAbsolute as isAbsolute2, resolve as resolve7 } from "node:path";
+function read(path) {
+  if (!existsSync5(path)) return void 0;
+  try {
+    return readFileSync3(path, "utf8");
   } catch {
     return void 0;
   }
@@ -13227,7 +13357,7 @@ function read(path) {
 function concretePath(value, base) {
   if (value.includes("<") || value.includes(">")) return value;
   const expanded = value.startsWith("~") ? `${process.env.HOME ?? ""}${value.slice(1)}` : value;
-  return isAbsolute(expanded) ? expanded : resolve5(base, expanded);
+  return isAbsolute2(expanded) ? expanded : resolve7(base, expanded);
 }
 function parseReferencesSection(path) {
   const content = read(path);
@@ -13247,13 +13377,13 @@ function parseReferencesSection(path) {
       const after = value.slice(link.index + link[0].length).replace(/^[:：—-]+/, "").trim();
       const title = before || link[1].trim();
       const description = before ? [link[1] !== link[2] ? link[1] : "", after].filter(Boolean).join(" ") : after || link[1];
-      entries.push({ title, path: concretePath(link[2].trim(), dirname7(path)), description });
+      entries.push({ title, path: concretePath(link[2].trim(), dirname8(path)), description });
       continue;
     }
     const bare = /`([^`]+\.md)`/.exec(value);
     if (bare?.[1]) {
       const description = `${value.slice(0, bare.index)} ${value.slice(bare.index + bare[0].length)}`.replace(/[:：—-]+/g, " ").trim();
-      entries.push({ title: basename5(bare[1]), path: concretePath(bare[1], dirname7(path)), description: description || basename5(bare[1]) });
+      entries.push({ title: basename5(bare[1]), path: concretePath(bare[1], dirname8(path)), description: description || basename5(bare[1]) });
     }
   }
   return entries;
@@ -13291,6 +13421,10 @@ function parseSubprojectsSection(path) {
   });
 }
 
+// domain/context/workspace.ts
+import { existsSync as existsSync7, lstatSync as lstatSync2, readdirSync, realpathSync as realpathSync4 } from "node:fs";
+import { join as join15, resolve as resolve9 } from "node:path";
+
 // domain/context/base.ts
 var WORKSPACE_STALE_SECONDS = 600;
 var ACTIVE_REPO_TTL_SECONDS = 21600;
@@ -13306,8 +13440,8 @@ function stale(timestamp, ttl, at = now()) {
 }
 
 // domain/context/store.ts
-import { appendFileSync as appendFileSync2, existsSync as existsSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync, writeFileSync } from "node:fs";
-import { dirname as dirname8, join as join12, parse as parse2, resolve as resolve6 } from "node:path";
+import { appendFileSync as appendFileSync2, existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync4, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname9, join as join14, parse as parse2, resolve as resolve8 } from "node:path";
 var STATE_DIRECTORY_NAME = ".devloop";
 var WORKSPACE_STATE_FILE = "context.json";
 function sharedStateRoot(root) {
@@ -13315,51 +13449,51 @@ function sharedStateRoot(root) {
   return info ? info.mainRoot ?? info.commonDir : root;
 }
 function stateDirectory(root) {
-  return join12(sharedStateRoot(resolve6(root)), STATE_DIRECTORY_NAME);
+  return join14(sharedStateRoot(resolve8(root)), STATE_DIRECTORY_NAME);
 }
 function workingTreeStateDirectory(root) {
-  return join12(resolve6(root), STATE_DIRECTORY_NAME);
+  return join14(resolve8(root), STATE_DIRECTORY_NAME);
 }
 function branchSegment(branch, name) {
   return `branches/${branch ?? "@detached"}/${name}`;
 }
 function workspaceStateFile(root) {
-  return join12(stateDirectory(root), WORKSPACE_STATE_FILE);
+  return join14(stateDirectory(root), WORKSPACE_STATE_FILE);
 }
 function segmentFile(root, name) {
-  return join12(stateDirectory(root), `${name}.json`);
+  return join14(stateDirectory(root), `${name}.json`);
 }
 function atomicWrite(path, data) {
   try {
-    mkdirSync2(dirname8(path), { recursive: true });
-    const temporary = join12(dirname8(path), `${parse2(path).base}.${process.pid}.tmp`);
-    writeFileSync(temporary, JSON.stringify(data, null, 2), "utf8");
-    renameSync(temporary, path);
+    mkdirSync3(dirname9(path), { recursive: true });
+    const temporary = join14(dirname9(path), `${parse2(path).base}.${process.pid}.tmp`);
+    writeFileSync2(temporary, JSON.stringify(data, null, 2), "utf8");
+    renameSync2(temporary, path);
   } catch {
   }
 }
-function readJson(path) {
-  if (!existsSync5(path)) return void 0;
+function readJson2(path) {
+  if (!existsSync6(path)) return void 0;
   try {
-    const value = JSON.parse(readFileSync3(path, "utf8"));
+    const value = JSON.parse(readFileSync4(path, "utf8"));
     return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
   } catch {
     return void 0;
   }
 }
 function loadWorkspace(root) {
-  return readJson(workspaceStateFile(root));
+  return readJson2(workspaceStateFile(root));
 }
 function saveWorkspace(root, data) {
   atomicWrite(workspaceStateFile(root), data);
 }
 function loadSegment(root, name) {
-  return readJson(segmentFile(root, name));
+  return readJson2(segmentFile(root, name));
 }
 function appendLedger(root, name, record2) {
   try {
-    const path = join12(stateDirectory(root), `${name}.jsonl`);
-    mkdirSync2(dirname8(path), { recursive: true });
+    const path = join14(stateDirectory(root), `${name}.jsonl`);
+    mkdirSync3(dirname9(path), { recursive: true });
     appendFileSync2(path, `${JSON.stringify(record2)}
 `, "utf8");
   } catch {
@@ -13375,7 +13509,7 @@ function discoverSubprojectNames(root) {
   try {
     return readdirSync(root).filter((name) => {
       if (name.startsWith(".") || DISCOVERY_SKIP.has(name)) return false;
-      const path = join13(root, name);
+      const path = join15(root, name);
       try {
         return (lstatSync2(path).isDirectory() || lstatSync2(path).isSymbolicLink()) && isGitRepository(path);
       } catch {
@@ -13390,11 +13524,11 @@ function mergeSubprojects(root, declared) {
   const byName = new Map(declared.map((entry) => [entry.name, entry]));
   return discoverSubprojectNames(root).map((name) => {
     const entry = byName.get(name);
-    const path = join13(root, name);
+    const path = join15(root, name);
     let canonical;
     try {
       const real = realpathSync4(path);
-      if (real !== resolve7(path)) canonical = real;
+      if (real !== resolve9(path)) canonical = real;
     } catch {
     }
     return {
@@ -13427,7 +13561,7 @@ var WorkspaceContext = class _WorkspaceContext {
       ...reference2.hook ? { hook: reference2.hook } : {}
     }));
     return new _WorkspaceContext(
-      record2.workspace_root || resolve7(root),
+      record2.workspace_root || resolve9(root),
       { ...record2.agents_md?.path ? { path: record2.agents_md.path } : {}, references },
       record2.subprojects.map((entry) => ({
         name: entry.name ?? "",
@@ -13441,9 +13575,9 @@ var WorkspaceContext = class _WorkspaceContext {
     );
   }
   static refresh(rootValue) {
-    const root = resolve7(rootValue);
-    const agentsPath = join13(root, "AGENTS.md");
-    const hasAgents = existsSync6(agentsPath);
+    const root = resolve9(rootValue);
+    const agentsPath = join15(root, "AGENTS.md");
+    const hasAgents = existsSync7(agentsPath);
     const context = new _WorkspaceContext(
       root,
       { ...hasAgents ? { path: agentsPath } : {}, references: hasAgents ? parseReferencesSection(agentsPath).map(referenceFrom) : [] },
@@ -13481,9 +13615,33 @@ var WorkspaceContext = class _WorkspaceContext {
   }
 };
 
+// domain/workspace.ts
+function registeredWorkspaces() {
+  return workspaces().map((path) => resolve10(path)).filter((path) => !isHostHome(path));
+}
+function registerWorkspace(path) {
+  const root = resolve10(expandPath(path));
+  if (isHostHome(root)) return;
+  const current = [...registeredWorkspaces()];
+  if (!current.includes(root)) setWorkspaces([...current, root]);
+}
+function maybeRegisterWorkspace(path) {
+  const root = resolve10(path);
+  if (isHostHome(root) || !existsSync8(root) || !statSync2(root).isDirectory() || checkoutAt(root) !== void 0) return void 0;
+  const agents = join16(root, "AGENTS.md");
+  if (!existsSync8(agents)) return void 0;
+  if (discoverSubprojectNames(root).length === 0 && parseSubprojectsSection(agents).length === 0) return void 0;
+  registerWorkspace(root);
+  return root;
+}
+function findContainingWorkspace(path) {
+  const target = resolve10(path);
+  return registeredWorkspaces().find((root) => target === root || target.startsWith(`${root}/`));
+}
+
 // domain/context/session.ts
-import { realpathSync as realpathSync5, existsSync as existsSync7, mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync as readdirSync2, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { basename as basename6, dirname as dirname9, join as join14, resolve as resolve8 } from "node:path";
+import { realpathSync as realpathSync5, existsSync as existsSync9, mkdirSync as mkdirSync4, readFileSync as readFileSync5, readdirSync as readdirSync2, renameSync as renameSync3, statSync as statSync3, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { basename as basename6, dirname as dirname10, join as join17, resolve as resolve11 } from "node:path";
 
 // lib/process.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -13508,30 +13666,18 @@ function runCommand(command2, args, options = {}) {
 
 // domain/context/session.ts
 var OWNER_TTL_SECONDS = 1800;
-function identityFromEnvironment() {
-  if (process.env.DEVLOOP_HARNESS === "opencode" && process.env.DEVLOOP_SESSION_ID) return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
-  if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
-  const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
-  if (antigravity) return { harness: "antigravity", sessionId: antigravity };
-  const trae = process.env.TRAECLI_THREAD_ID || process.env.TRAECLI_SESSION_ID;
-  if (trae) return { harness: "trae", sessionId: trae };
-  const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
-  if (codex) return { harness: "codex", sessionId: codex };
-  if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
-  return { harness: "unknown", sessionId: "" };
-}
 function safeHarness(harness) {
   return harness.trim().toLowerCase().replace(/[^A-Za-z0-9._-]/g, "-") || "unknown";
 }
 function lockFile(repo) {
-  return join14(workingTreeStateDirectory(repo), "owner.lock");
+  return join17(workingTreeStateDirectory(repo), "owner.lock");
 }
 function legacyLockFile(repo, harness) {
-  return join14(workingTreeStateDirectory(repo), `${safeHarness(harness)}.owner.lock`);
+  return join17(workingTreeStateDirectory(repo), `${safeHarness(harness)}.owner.lock`);
 }
 function readOwnerFile(path) {
   try {
-    const value = JSON.parse(readFileSync4(path, "utf8"));
+    const value = JSON.parse(readFileSync5(path, "utf8"));
     return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
   } catch {
     return void 0;
@@ -13555,7 +13701,7 @@ function legacyOwner(repo, at = now()) {
   try {
     for (const name of readdirSync2(workingTreeStateDirectory(repo))) {
       if (!name.endsWith(".owner.lock")) continue;
-      const owner2 = readOwnerFile(join14(workingTreeStateDirectory(repo), name));
+      const owner2 = readOwnerFile(join17(workingTreeStateDirectory(repo), name));
       if (active(owner2, at)) return owner2;
     }
   } catch {
@@ -13579,27 +13725,23 @@ function anyActiveOwner(repo, at = now()) {
   const [harness = "unknown", ...parts] = owner2.split(":");
   return { harness, session_id: parts.join(":") || owner2, branch: currentBranch(repo) ?? "", pid };
 }
-function writerPid(harness) {
-  if (harness === "antigravity") return 0;
-  return harness === "opencode" ? process.pid : process.ppid;
-}
-function acquireOwner(repo, identity2, _branch = "", at = now(), pid = writerPid(identity2.harness)) {
-  if (!identity2.sessionId) return !anyActiveOwner(repo, at);
-  const harness = safeHarness(identity2.harness);
+function acquireOwner(repo, identity, _branch = "", at = now(), pid = identity.writerPid ?? process.ppid) {
+  if (!identity.sessionId) return !anyActiveOwner(repo, at);
+  const harness = safeHarness(identity.harness);
   const legacy = legacyOwner(repo, at);
-  if (legacy && (legacy.session_id !== identity2.sessionId || legacy.harness !== harness)) return false;
-  const owner2 = `${harness}:${identity2.sessionId}`;
+  if (legacy && (legacy.session_id !== identity.sessionId || legacy.harness !== harness)) return false;
+  const owner2 = `${harness}:${identity.sessionId}`;
   const state = writer(repo, "claim", ["--owner", owner2, "--pid", String(pid)]);
   if (state.action === "busy") return false;
   if (state.action !== "claimed" || state.writer?.owner !== owner2) throw new Error("Unconfirmed checkout writer claim");
   return true;
 }
-function releaseOwner(repo, identity2) {
-  if (!identity2.sessionId) return false;
-  const harness = safeHarness(identity2.harness);
-  let released = writer(repo, "release", ["--owner", `${harness}:${identity2.sessionId}`]).action === "released";
+function releaseOwner(repo, identity) {
+  if (!identity.sessionId) return false;
+  const harness = safeHarness(identity.harness);
+  let released = writer(repo, "release", ["--owner", `${harness}:${identity.sessionId}`]).action === "released";
   const current = readOwnerFile(lockFile(repo));
-  if (current?.session_id === identity2.sessionId && current.harness === harness) {
+  if (current?.session_id === identity.sessionId && current.harness === harness) {
     try {
       unlinkSync(lockFile(repo));
       released = true;
@@ -13607,7 +13749,7 @@ function releaseOwner(repo, identity2) {
     }
   }
   const legacy = readOwnerFile(legacyLockFile(repo, harness));
-  if (legacy?.session_id === identity2.sessionId) {
+  if (legacy?.session_id === identity.sessionId) {
     try {
       unlinkSync(legacyLockFile(repo, harness));
       released = true;
@@ -13619,266 +13761,49 @@ function releaseOwner(repo, identity2) {
 function repositoryName(repo) {
   return basename6(repo);
 }
-function sessionName(sessionId2) {
-  return (sessionId2 ?? identityFromEnvironment().sessionId).replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
+function sessionName(sessionId) {
+  return sessionId.replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
 }
-function activeRepoFile(workspaceRoot2, sessionId2) {
-  return join14(stateDirectory(workspaceRoot2), "active", `${sessionName(sessionId2)}.json`);
+function activeRepoFile(workspaceRoot2, sessionId) {
+  return join17(stateDirectory(workspaceRoot2), "active", `${sessionName(sessionId)}.json`);
 }
 function activeBinding(path, enforceTtl) {
   try {
-    const value = JSON.parse(readFileSync4(path, "utf8"));
+    const value = JSON.parse(readFileSync5(path, "utf8"));
     if (value === null || typeof value !== "object" || Array.isArray(value)) return void 0;
     const row = value;
-    if (typeof row.repo_dir !== "string" || !existsSync7(row.repo_dir)) return void 0;
-    const timestamp = typeof row.ts === "number" ? row.ts : statSync2(path).mtimeMs / 1e3;
+    if (typeof row.repo_dir !== "string" || !existsSync9(row.repo_dir)) return void 0;
+    const timestamp = typeof row.ts === "number" ? row.ts : statSync3(path).mtimeMs / 1e3;
     const age = Math.max(0, now() - timestamp);
     return enforceTtl && age >= ACTIVE_REPO_TTL_SECONDS ? void 0 : { repo: row.repo_dir, age };
   } catch {
     return void 0;
   }
 }
-function recordActiveRepo(workspaceRoot2, repo, sessionId2) {
-  const path = activeRepoFile(workspaceRoot2, sessionId2);
+function recordActiveRepo(workspaceRoot2, repo, sessionId) {
+  const path = activeRepoFile(workspaceRoot2, sessionId);
   try {
-    mkdirSync3(dirname9(path), { recursive: true });
+    mkdirSync4(dirname10(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync2(temporary, JSON.stringify({ repo_dir: resolve8(repo), ts: now() }));
-    renameSync2(temporary, path);
-  } catch {
-  }
-}
-function loadActiveRepo(workspaceRoot2, sessionId2) {
-  return activeBinding(activeRepoFile(workspaceRoot2, sessionId2), true)?.repo;
-}
-function loadActiveRepoLenient(workspaceRoot2, sessionId2) {
-  return activeBinding(activeRepoFile(workspaceRoot2, sessionId2), false);
-}
-function clearActiveRepo(workspaceRoot2, sessionId2) {
-  try {
-    unlinkSync(activeRepoFile(workspaceRoot2, sessionId2));
-  } catch {
-  }
-}
-function recordSessionEvent(repo, sessionId2, kind, fields = {}) {
-  appendLedger(repo, `sessions/${sessionName(sessionId2)}`, { ts: Math.round(now() * 10) / 10, kind, ...fields });
-}
-
-// domain/context/tool-calls.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, statSync as statSync3, utimesSync, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join15 } from "node:path";
-var TOOL_CALL_SCHEMA = "devloop.tool-call/v1";
-var FILE_NAME = "tool-calls.jsonl";
-var WINDOW_SECONDS = 3600;
-var COMPACT_INTERVAL_SECONDS = 60;
-function appendToolCall(root, record2, at = Date.now() / 1e3) {
-  const directory = stateDirectory(root);
-  const path = join15(directory, FILE_NAME);
-  const marker = join15(directory, "tool-calls.compact");
-  try {
-    mkdirSync4(directory, { recursive: true });
-    const due = !existsSync8(marker) || at - statSync3(marker).mtimeMs / 1e3 >= COMPACT_INTERVAL_SECONDS;
-    if (due) {
-      compact(path, at - WINDOW_SECONDS);
-      writeFileSync3(marker, "", { flag: "a" });
-      utimesSync(marker, at, at);
-    }
-    appendLedger(root, "tool-calls", record2);
-  } catch {
-  }
-}
-function toolCallStartedAt(root, callId, at = Date.now() / 1e3) {
-  if (!callId) return void 0;
-  try {
-    const rows2 = readFileSync5(join15(stateDirectory(root), FILE_NAME), "utf8").trimEnd().split("\n").reverse();
-    for (const row of rows2) {
-      let value;
-      try {
-        value = JSON.parse(row);
-      } catch {
-        continue;
-      }
-      if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
-      const record2 = value;
-      if (typeof record2.ts !== "number") continue;
-      if (record2.ts < at - WINDOW_SECONDS) break;
-      if (record2.schema === TOOL_CALL_SCHEMA && record2.phase === "started" && record2.call_id === callId) return record2.ts;
-    }
-  } catch {
-  }
-  return void 0;
-}
-function compact(path, cutoff) {
-  if (!existsSync8(path)) return;
-  try {
-    const retained = readFileSync5(path, "utf8").split("\n").flatMap((line3) => {
-      try {
-        const record2 = JSON.parse(line3);
-        return record2 !== null && typeof record2 === "object" && !Array.isArray(record2) && typeof record2.ts === "number" && record2.ts >= cutoff ? [JSON.stringify(record2)] : [];
-      } catch {
-        return [];
-      }
-    });
-    const temporary = `${path}.${process.pid}.tmp`;
-    writeFileSync3(temporary, retained.map((line3) => `${line3}
-`).join(""), "utf8");
+    writeFileSync3(temporary, JSON.stringify({ repo_dir: resolve11(repo), ts: now() }));
     renameSync3(temporary, path);
   } catch {
   }
 }
-
-// domain/workspace.ts
-import { existsSync as existsSync10, statSync as statSync4 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join17, resolve as resolve10 } from "node:path";
-
-// lib/config.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync5, readFileSync as readFileSync6, renameSync as renameSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname as dirname10, isAbsolute as isAbsolute2, join as join16, resolve as resolve9 } from "node:path";
-var DEFAULTS = {
-  workspaces: [],
-  lifecycle: { default: { pre_commit: [], post_commit: [] }, repos: {} },
-  arch: {
-    default: {
-      enabled: false,
-      layers: { "/api/": "api", "/service/": "service", "/dao/": "dao", "/model/": "model" },
-      order: ["api", "service", "dao", "model"]
-    },
-    repos: {}
-  }
-};
-function object7(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
+function loadActiveRepo(workspaceRoot2, sessionId) {
+  return activeBinding(activeRepoFile(workspaceRoot2, sessionId), true)?.repo;
 }
-function expandPath(value) {
-  let expanded = value.startsWith("~") ? join16(homedir2(), value.slice(1)) : value;
-  expanded = expanded.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, braced, bare) => process.env[braced || bare] ?? "");
-  return expanded;
+function loadActiveRepoLenient(workspaceRoot2, sessionId) {
+  return activeBinding(activeRepoFile(workspaceRoot2, sessionId), false);
 }
-function configDirectory() {
-  return process.env.DEVLOOP_CONFIG_DIR ? expandPath(process.env.DEVLOOP_CONFIG_DIR) : join16(homedir2(), ".devloop");
-}
-function configFile() {
-  return join16(configDirectory(), "config.json");
-}
-function deepMerge(base, override) {
-  const result2 = { ...base };
-  for (const [key, value] of Object.entries(override)) {
-    const current = result2[key];
-    result2[key] = value !== null && typeof value === "object" && !Array.isArray(value) && current !== null && typeof current === "object" && !Array.isArray(current) ? deepMerge(current, value) : value;
-  }
-  return result2;
-}
-function readJson2(path) {
-  if (!existsSync9(path)) return void 0;
+function clearActiveRepo(workspaceRoot2, sessionId) {
   try {
-    const parsed = JSON.parse(readFileSync6(path, "utf8"));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : void 0;
+    unlinkSync(activeRepoFile(workspaceRoot2, sessionId));
   } catch {
-    return void 0;
   }
 }
-function ancestorFiles(root) {
-  const global2 = resolve9(configFile());
-  const home = resolve9(homedir2());
-  const found = [];
-  let current = root;
-  while (true) {
-    const candidate = join16(current, ".devloop", "config.json");
-    if (resolve9(candidate) !== global2 && existsSync9(candidate)) found.push(candidate);
-    if (current === home || current === dirname10(current)) break;
-    current = dirname10(current);
-  }
-  return found.reverse();
-}
-function resolveLayer(layer, repoKeys) {
-  const result2 = { ...layer };
-  for (const name of ["lifecycle", "arch"]) {
-    if (!(name in layer)) continue;
-    const section = object7(layer[name]);
-    let policy = object7(section.default);
-    for (const key of repoKeys) policy = deepMerge(policy, object7(object7(section.repos)[key]));
-    result2[name] = { ...section, default: policy };
-  }
-  return result2;
-}
-function loadConfig2(repo) {
-  const checkout = repo ? resolve9(expandPath(repo)) : void 0;
-  let main;
-  try {
-    main = checkout ? mainRepoRoot(checkout) : void 0;
-  } catch {
-    main = void 0;
-  }
-  const repoKeys = [...new Set([main, checkout].filter((path) => path !== void 0))];
-  const files = [...new Set(repoKeys.flatMap(ancestorFiles))];
-  const global2 = deepMerge(DEFAULTS, readJson2(configFile()) ?? {});
-  let result2 = resolveLayer(global2, repoKeys);
-  for (const path of files) result2 = deepMerge(result2, resolveLayer(readJson2(path) ?? {}, repoKeys));
-  result2.workspaces = global2.workspaces ?? [];
-  return result2;
-}
-function saveConfig(data) {
-  const path = configFile();
-  mkdirSync5(dirname10(path), { recursive: true });
-  const temporary = `${path}.tmp`;
-  writeFileSync4(temporary, `${JSON.stringify(data, null, 2)}
-`, "utf8");
-  renameSync4(temporary, path);
-}
-function updateConfig(mutate) {
-  const data = deepMerge(DEFAULTS, readJson2(configFile()) ?? {});
-  mutate(data);
-  saveConfig(data);
-  return data;
-}
-function workspaces() {
-  const values = deepMerge(DEFAULTS, readJson2(configFile()) ?? {}).workspaces;
-  return Array.isArray(values) ? values.filter((value) => typeof value === "string").map(expandPath) : [];
-}
-function setWorkspaces(paths) {
-  updateConfig((data) => {
-    data.workspaces = [...paths];
-  });
-}
-function pullRequestTarget(repo) {
-  const value = object7(loadConfig2(repo).pull_request).target_repository;
-  return typeof value === "string" && value ? value : void 0;
-}
-function architectureConfig(repo) {
-  return object7(object7(loadConfig2(repo).arch).default);
-}
-
-// domain/workspace.ts
-function reserved(path) {
-  const root = resolve10(path);
-  return [
-    process.env.CODEX_HOME ?? join17(homedir3(), ".codex"),
-    process.env.CLAUDE_HOME ?? join17(homedir3(), ".claude")
-  ].some((candidate) => resolve10(expandPath(candidate)) === root);
-}
-function registeredWorkspaces() {
-  return workspaces().map((path) => resolve10(path)).filter((path) => !reserved(path));
-}
-function registerWorkspace(path) {
-  const root = resolve10(expandPath(path));
-  if (reserved(root)) return;
-  const current = [...registeredWorkspaces()];
-  if (!current.includes(root)) setWorkspaces([...current, root]);
-}
-function maybeRegisterWorkspace(path) {
-  const root = resolve10(path);
-  if (reserved(root) || !existsSync10(root) || !statSync4(root).isDirectory() || checkoutAt(root) !== void 0) return void 0;
-  const agents = join17(root, "AGENTS.md");
-  if (!existsSync10(agents)) return void 0;
-  if (discoverSubprojectNames(root).length === 0 && parseSubprojectsSection(agents).length === 0) return void 0;
-  registerWorkspace(root);
-  return root;
-}
-function findContainingWorkspace(path) {
-  const target = resolve10(path);
-  return registeredWorkspaces().find((root) => target === root || target.startsWith(`${root}/`));
+function recordSessionEvent(repo, sessionId, kind, fields = {}) {
+  appendLedger(repo, `sessions/${sessionName(sessionId)}`, { ts: Math.round(now() * 10) / 10, kind, ...fields });
 }
 
 // lib/forge.ts
@@ -13948,12 +13873,12 @@ function renderFact(type, payload) {
   if (type === "repo.validation") {
     if (payload.error) return text4(payload.error);
     if (!number2(payload.total)) return "Validation history: no retained runs for this checkout.";
-    const lines = rows(payload.runs).map((run2) => {
+    const lines = rows(payload.runs).map((run) => {
       let source = "source comparison unavailable";
-      if (run2.sourceState === "changed") source = "source changed since this run";
-      else if (run2.sourceState === "unchanged") source = "source unchanged";
-      const consistency = run2.inputState === "changed" ? "; inputs changed during execution" : run2.inputsConsistent === false ? "; input consistency unverified" : "";
-      return `  - ${text4(run2.component)} ${text4(run2.check)}: ${text4(run2.status)} (${text4(run2.scope)}), ${text4(run2.startedAt)}; ${source}${consistency}; run ${text4(run2.runID)}`;
+      if (run.sourceState === "changed") source = "source changed since this run";
+      else if (run.sourceState === "unchanged") source = "source unchanged";
+      const consistency = run.inputState === "changed" ? "; inputs changed during execution" : run.inputsConsistent === false ? "; input consistency unverified" : "";
+      return `  - ${text4(run.component)} ${text4(run.check)}: ${text4(run.status)} (${text4(run.scope)}), ${text4(run.startedAt)}; ${source}${consistency}; run ${text4(run.runID)}`;
     });
     return [`Validation history (${number2(payload.total)} retained runs; historical results, not current validation):`, ...lines].join("\n");
   }
@@ -13986,22 +13911,22 @@ async function validationHistory(repo) {
     const history = await listValidationRuns({ repository: repo, checkout: repo, limit: 3, includeInputs: true, signal });
     if (!history.total) return { total: 0, runs: [] };
     const current = await snapshot(repo, { signal }).catch(() => void 0);
-    const runs = history.runs.map((run2) => {
+    const runs = history.runs.map((run) => {
       let sourceState = "unknown";
-      if (current?.complete && run2.inputs?.complete) sourceState = current.digest === run2.inputs.snapshot ? "unchanged" : "changed";
-      const verification = "inputVerification" in run2 ? run2.inputVerification : void 0;
+      if (current?.complete && run.inputs?.complete) sourceState = current.digest === run.inputs.snapshot ? "unchanged" : "changed";
+      const verification = "inputVerification" in run ? run.inputVerification : void 0;
       const inputState = verification && typeof verification === "object" && "state" in verification ? verification.state : void 0;
       return {
         inputState,
-        runID: run2.runID,
-        component: run2.component,
-        check: run2.check,
-        status: run2.status,
-        scope: run2.scope,
-        startedAt: run2.startedAt,
-        inputsConsistent: run2.inputsConsistent,
+        runID: run.runID,
+        component: run.component,
+        check: run.check,
+        status: run.status,
+        scope: run.scope,
+        startedAt: run.startedAt,
+        inputsConsistent: run.inputsConsistent,
         sourceState,
-        inputsComplete: run2.inputs?.complete ?? false
+        inputsComplete: run.inputs?.complete ?? false
       };
     });
     return { total: history.total, hasMore: history.hasMore, runs };
@@ -14205,7 +14130,7 @@ var BoardStore = class {
   session;
   directory;
   path;
-  async locked(operation, run2) {
+  async locked(operation, run) {
     try {
       await mkdir2(this.directory, { recursive: true, mode: 448 });
       const { flockSync } = createRequire2(import.meta.url)("fs-ext");
@@ -14224,7 +14149,7 @@ var BoardStore = class {
           }
           await delay5(10, void 0, { signal });
         }
-        return await run2();
+        return await run();
       } finally {
         try {
           if (owned) flockSync(file2.fd, "un");
@@ -14244,7 +14169,7 @@ var BoardStore = class {
       throw error;
     }
   }
-  async transaction(operation, run2) {
+  async transaction(operation, run) {
     return this.locked(operation, async () => {
       let board;
       try {
@@ -14253,7 +14178,7 @@ var BoardStore = class {
         if (!missing3(error)) throw error;
         board = new Board();
       }
-      const result2 = await run2(board);
+      const result2 = await run(board);
       const content = JSON.stringify(board.snapshot());
       const temporary = `${this.path}.${randomUUID2()}.tmp`;
       try {
@@ -14277,7 +14202,10 @@ var BoardStore = class {
 };
 
 // domain/board/runtime.ts
-var BoardRuntime = class _BoardRuntime {
+function boardSession({ harness, sessionId }) {
+  return { harness, sessionId: sessionId || "anon" };
+}
+var BoardRuntime = class {
   constructor(root, session, workspace, repo, staleHours) {
     this.root = root;
     this.session = session;
@@ -14292,22 +14220,24 @@ var BoardRuntime = class _BoardRuntime {
   repo;
   staleHours;
   store;
-  static async resolve(cwd2, sessionId2, harness = "claude") {
-    let workspaceRoot2 = findContainingWorkspace(cwd2);
-    let repo = findGitRoot(cwd2);
+  static async forSession(input) {
+    const { cwd } = input;
+    const session = boardSession(input);
+    let workspaceRoot2 = findContainingWorkspace(cwd);
+    let repo = findGitRoot(cwd);
     let staleHours;
     if (!workspaceRoot2 && repo) workspaceRoot2 = findContainingWorkspace(repo);
     const workspace = workspaceRoot2 ? WorkspaceContext.load(workspaceRoot2) : void 0;
     if (!repo && workspaceRoot2) {
-      repo = loadActiveRepo(workspaceRoot2, sessionId2);
+      repo = loadActiveRepo(workspaceRoot2, session.sessionId);
       if (!repo) {
-        const lenient = loadActiveRepoLenient(workspaceRoot2, sessionId2);
+        const lenient = loadActiveRepoLenient(workspaceRoot2, session.sessionId);
         repo = lenient?.repo;
         staleHours = lenient ? lenient.age / 3600 : void 0;
       }
     }
     const root = workspaceRoot2 ?? repo;
-    return root ? new _BoardRuntime(root, { harness, sessionId: sessionId2 || identityFromEnvironment().sessionId || "anon" }, workspace, repo, staleHours) : void 0;
+    return root ? new this(root, session, workspace, repo, staleHours) : void 0;
   }
   async read(mode, trigger) {
     return this.store.transaction(mode, async (board) => {
@@ -14343,9 +14273,357 @@ var BoardRuntime = class _BoardRuntime {
   }
 };
 
+// hooks/core/domain.ts
+function decision(findings) {
+  return { action: findings.some((item) => item.severity === "deny") ? "deny" : findings.some((item) => item.severity === "warn") ? "warn" : "allow", findings };
+}
+function decisionMessage(value) {
+  const severity = value.action === "deny" ? "deny" : "warn";
+  return value.findings.filter((item) => item.severity === severity).map((item) => item.message).join("\n\n");
+}
+
+// hooks/core/engine.ts
+async function evaluate(change, context, rules) {
+  const findings = [];
+  for (const target of change.targets) {
+    const targetContext = context.forTarget(target);
+    for (const rule of rules.filter((candidate) => candidate.targetKind === target.kind)) {
+      try {
+        if (rule.applies(target, targetContext)) findings.push(...await rule.check(target, targetContext));
+      } catch (error) {
+        if (error instanceof InspectionError) findings.push({ rule: rule.name, severity: rule.failurePolicy === "fail_closed" ? "deny" : "warn", message: error.message });
+        else if (rule.failurePolicy === "fail_closed") findings.push({ rule: rule.name, severity: "deny", message: `${rule.name}: policy evaluation failed (fail-closed)` });
+      }
+    }
+  }
+  for (const rule of rules.filter((candidate) => candidate.targetKind === "change")) {
+    try {
+      if (rule.applies(change, context)) findings.push(...await rule.check(change, context));
+    } catch {
+      if (rule.failurePolicy === "fail_closed") findings.push({ rule: rule.name, severity: "deny", message: `${rule.name}: policy evaluation failed (fail-closed)` });
+    }
+  }
+  return decision(findings);
+}
+
+// hooks/core/context.ts
+import { dirname as dirname11, isAbsolute as isAbsolute3, resolve as resolve12 } from "node:path";
+var PolicyContext = class _PolicyContext {
+  constructor(cwd, identity, anchorPath = "", inspections = /* @__PURE__ */ new Map()) {
+    this.inspections = inspections;
+    this.cwd = cwd;
+    this.identity = identity;
+    this.anchorPath = anchorPath ? isAbsolute3(anchorPath) ? anchorPath : resolve12(cwd, anchorPath) : "";
+    this.anchorDirectory = this.anchorPath ? dirname11(this.anchorPath) : cwd;
+  }
+  inspections;
+  cwd;
+  identity;
+  anchorPath;
+  anchorDirectory;
+  forTarget(target) {
+    if (target.kind === "file_change") return new _PolicyContext(this.cwd, this.identity, target.path, this.inspections);
+    return target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.inspections) : this;
+  }
+  catalog(repo) {
+    const key = resolve12(repo);
+    if (!this.inspections.has(key)) this.inspections.set(key, inspectCatalog(key));
+    return this.inspections.get(key);
+  }
+  get sessionId() {
+    return this.identity.sessionId;
+  }
+  get harness() {
+    return this.identity.harness;
+  }
+  get gitRoot() {
+    return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : void 0;
+  }
+  get architecture() {
+    return architectureConfig(this.gitRoot);
+  }
+};
+
+// hooks/rules/index.ts
+import { existsSync as existsSync10, readFileSync as readFileSync6 } from "node:fs";
+import { basename as basename8, dirname as dirname12, extname, join as join19, resolve as resolve13 } from "node:path";
+
+// domain/context/gate.ts
+async function evaluateGate(repo) {
+  const branch = currentBranch(repo), head = headSha(repo), target = localDefaultTarget(repo);
+  const context = branch ? await prContextForRepo(repo) : void 0;
+  try {
+    const view = branch && context ? await context.getBranch(branch) : void 0;
+    if (view?.error || view?.ambiguous) throw new Error(view.error ?? "Multiple PRs match this branch; select a proposal explicitly");
+    if (headSha(repo) !== head || currentBranch(repo) !== branch) throw new Error("Checkout changed during PR decision");
+    const activePullRequest = view?.selected;
+    return {
+      ...branch ? { branch } : {},
+      head,
+      target,
+      ...context ? { provider: context.reader.provider } : {},
+      ...activePullRequest ? { activePullRequest } : {},
+      protected: isProtectedBranch(branch),
+      inactive: activePullRequest ? pullRequestInactive(activePullRequest) : false,
+      inFlight: activePullRequest ? pullRequestOpen(activePullRequest) : false
+    };
+  } finally {
+    context?.close();
+  }
+}
+
+// hooks/rules/index.ts
+function command(target) {
+  return target;
+}
+function file(target) {
+  return target;
+}
+function finding(rule, message, locator = "") {
+  return [{ rule, severity: "deny", message, ...locator ? { locator } : {} }];
+}
+function commandLine(target) {
+  return target.argv.join(" ");
+}
+var addAll = {
+  name: "add-all",
+  targetKind: "command",
+  applies: (target) => command(target).subcommand === "add",
+  check: (target) => command(target).args.some((arg) => ["-A", "--all", ".", "./"].includes(arg)) ? finding("add-all", "Refusing broad `git add`. Stage explicit paths or use the devloop commit flow so unrelated and sensitive files cannot be captured.", commandLine(command(target))) : []
+};
+var worktreeAdd = {
+  name: "worktree-add",
+  targetKind: "command",
+  applies: (target) => command(target).subcommand === "worktree" && command(target).args[0] === "add",
+  check: (target) => {
+    const runDirectory = command(target).workingDirectory.path;
+    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
+    let primary = repo ?? "<repo>";
+    try {
+      if (repo) primary = listCheckouts(repo).find((entry) => entry.primary)?.path ?? repo;
+    } catch {
+    }
+    return finding("worktree-add", `Direct \`git worktree add\` bypasses devloop lifecycle policy. Use \`"<PLUGIN_ROOT>/scripts/python" "<PLUGIN_ROOT>/scripts/checkout.py" ${basename8(primary)} --worktree <tag>\`.`, commandLine(command(target)));
+  }
+};
+function tagOnlyPush(args, repo) {
+  if (args.some((arg) => ["--all", "--branches", "--mirror", "--follow-tags", "--delete", "-d"].includes(arg))) return false;
+  if (args.includes("--tags")) return true;
+  const positional = args.filter((arg) => !arg.startsWith("-"));
+  const refspecs = positional.slice(1);
+  return refspecs.length > 0 && refspecs.every((raw) => {
+    const spec = raw.replace(/^\+/, "");
+    if (spec.includes(":")) {
+      const [source, destination] = spec.split(":");
+      return Boolean(source) && destination?.startsWith("refs/tags/") === true;
+    }
+    if (spec.startsWith("refs/tags/")) return true;
+    return refExists(repo, `refs/tags/${spec}`) && !refExists(repo, `refs/heads/${spec}`);
+  });
+}
+var protectBranch = {
+  name: "protect-branch",
+  failurePolicy: "fail_closed",
+  targetKind: "command",
+  applies: (target) => ["commit", "push"].includes(command(target).subcommand ?? ""),
+  check: (target) => {
+    const value = command(target);
+    const runDirectory = value.workingDirectory.path;
+    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
+    if (!repo) return [];
+    const branch = currentBranch(repo);
+    const gate = { protected: isProtectedBranch(branch), branch };
+    if (!gate.protected || value.subcommand === "push" && tagOnlyPush(value.args, repo)) return [];
+    return finding("protect-branch", `Refusing \`git commit/push\` on protected branch '${gate.branch ?? "?"}'. Create a feature branch with the devloop branch command first.`, commandLine(value));
+  }
+};
+var checkoutOwner = {
+  name: "checkout-owner",
+  failurePolicy: "fail_closed",
+  targetKind: "command",
+  applies: (target) => command(target).subcommand === "switch" || command(target).subcommand === "checkout" && !command(target).args.includes("--"),
+  check: (target, context) => {
+    if (!context.sessionId) return [];
+    const runDirectory = command(target).workingDirectory.path;
+    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
+    if (!repo) return [];
+    if (!acquireOwner(repo, context.identity)) return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
+    return [];
+  }
+};
+function pipInstallArgs(argv) {
+  const base = basename8(argv[0] ?? "");
+  const index = argv.indexOf("install");
+  if ((base === "pip" || base === "pip3") && index > 0) return argv.slice(index + 1);
+  if (base.startsWith("python") && argv[1] === "-m" && argv[2] === "pip" && index >= 3) return argv.slice(index + 1);
+  return void 0;
+}
+var pipInstall = {
+  name: "pip-install",
+  targetKind: "command",
+  applies: () => true,
+  check: async (target, context) => {
+    const value = command(target);
+    const args = pipInstallArgs(value.argv);
+    if (!args || args.includes("-e") && args.includes(".")) return [];
+    const runDirectory = value.workingDirectory.path;
+    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
+    if (!repo) return [];
+    const catalog = await context.catalog(repo);
+    if (catalog.components.length === 0) return [];
+    const component = enclosingComponent(runDirectory, catalog).path;
+    if (!existsSync10(join19(component, "pyproject.toml")) || !existsSync10(join19(component, "uv.lock"))) return [];
+    return finding("pip-install", "This component is uv-managed. Use `uv add` or `uv sync`; direct `pip install` bypasses pyproject.toml and uv.lock.", commandLine(value));
+  }
+};
+var PROJECT_COMMANDS = {
+  npm: /* @__PURE__ */ new Set(["ci", "install", "run", "start", "test", "publish"]),
+  pnpm: /* @__PURE__ */ new Set(["add", "build", "check", "install", "lint", "run", "test"]),
+  yarn: /* @__PURE__ */ new Set(["add", "build", "install", "lint", "run", "test"]),
+  uv: /* @__PURE__ */ new Set(["add", "build", "lock", "run", "sync", "tree", "venv"]),
+  go: /* @__PURE__ */ new Set(["build", "fmt", "generate", "get", "list", "mod", "run", "test", "vet", "work"]),
+  cargo: /* @__PURE__ */ new Set(["bench", "build", "check", "clippy", "fmt", "run", "test"])
+};
+function projectLocal(value) {
+  const base = basename8(value.argv[0] ?? "");
+  if (base === "pytest") return true;
+  if (base === "make") return !value.args.every((arg) => ["-h", "--help", "-v", "--version", "help"].includes(arg));
+  if (["npm", "pnpm"].includes(base) && value.argv.some((arg) => arg === "-g" || arg === "--global")) return false;
+  const subcommand = value.argv.slice(1).find((arg) => !arg.startsWith("-"));
+  return subcommand !== void 0 && PROJECT_COMMANDS[base]?.has(subcommand) === true;
+}
+function workspaceRoot(path) {
+  return workspaces().some((root) => resolve13(root) === resolve13(path)) || WorkspaceContext.load(path) !== void 0 && !findGitRoot(path);
+}
+var workspaceCwd = {
+  name: "workspace-cwd",
+  targetKind: "command",
+  applies: (target) => projectLocal(command(target)),
+  check: (target) => {
+    const path = command(target).workingDirectory.path;
+    if (!path || !workspaceRoot(path)) return [];
+    const names = WorkspaceContext.load(path)?.subprojects.slice(0, 10).map((item) => item.name).join(", ");
+    return finding("workspace-cwd", `You're at aggregate workspace '${resolve13(path)}', not a subproject. Enter a repository or pass --repo explicitly.${names ? ` Subprojects: ${names}` : ""}`, commandLine(command(target)));
+  }
+};
+var editOwner = {
+  name: "edit-owner",
+  failurePolicy: "fail_closed",
+  targetKind: "file_change",
+  applies: () => true,
+  check: (target, context) => {
+    if (!context.sessionId || !context.gitRoot) return [];
+    const repo = context.gitRoot;
+    if (isIgnored(repo, context.anchorPath || file(target).path)) return [];
+    return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
+  }
+};
+var branchMerged = {
+  name: "branch-merged",
+  failurePolicy: "fail_closed",
+  targetKind: "file_change",
+  applies: () => true,
+  check: async (target, context) => {
+    if (!context.gitRoot) return [];
+    const gate = await evaluateGate(context.gitRoot);
+    const pr = gate.activePullRequest;
+    return gate.inactive ? finding("branch-merged", `Branch '${gate.branch ?? "?"}' is inactive (${pr ? `${pullRequestLabel(gate.provider, pr.number)} ${pr.state}` : "PR/MR finished"}). Cut a new branch from origin/${gate.target} before editing.`, file(target).path) : [];
+  }
+};
+var requirementsEdit = {
+  name: "requirements-edit",
+  targetKind: "file_change",
+  applies: () => true,
+  check: (target, context) => {
+    const path = context.anchorPath || file(target).path;
+    if (basename8(path) !== "requirements.txt") return [];
+    const parent = dirname12(path);
+    return existsSync10(join19(parent, "pyproject.toml")) || existsSync10(join19(dirname12(parent), "pyproject.toml")) ? finding("requirements-edit", `\`${path}\` is generated dependency output. Edit pyproject.toml, then regenerate it with uv.`, file(target).path) : [];
+  }
+};
+function stringArray(value) {
+  return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+}
+function resultingText(target) {
+  if (target.content !== void 0) return target.content;
+  if (!target.edits) return void 0;
+  let current;
+  try {
+    current = readFileSync6(target.path, "utf8");
+  } catch {
+    current = "";
+  }
+  for (const edit of target.edits) {
+    current = edit.all ? current.split(edit.before).join(edit.after) : current.replace(edit.before, edit.after);
+  }
+  return current;
+}
+function layerOf(value, layers) {
+  for (const [fragment, layer] of Object.entries(layers)) if (typeof layer === "string" && value.includes(fragment)) return layer;
+  return void 0;
+}
+function importedModules(source, extension) {
+  const patterns2 = extension === ".py" ? [/^\s*import\s+([\w.]+)/gm, /^\s*from\s+([\w.]+)\s+import\s+/gm] : [/(?:import|export)\s+(?:[^"']+?\s+from\s+)?["']([^"']+)["']/g, /require\(\s*["']([^"']+)["']\s*\)/g];
+  return patterns2.flatMap((pattern) => [...source.matchAll(pattern)].map((match2) => match2[1] ?? "")).filter(Boolean);
+}
+function importLayer(module, order) {
+  const segments = new Set(module.split(/[./\\]/));
+  return order.find((layer) => segments.has(layer));
+}
+var layerDeps = {
+  name: "layer-deps",
+  targetKind: "file_change",
+  applies: (_target, context) => context.architecture.enabled === true && stringArray(context.architecture.order).length > 0,
+  check: (target, context) => {
+    const value = file(target);
+    const config = context.architecture;
+    const layers = config.layers !== null && typeof config.layers === "object" && !Array.isArray(config.layers) ? config.layers : {};
+    const order = stringArray(config.order);
+    const ownLayer = layerOf(value.path, layers);
+    const text5 = resultingText(value);
+    if (!ownLayer || text5 === void 0 || !order.includes(ownLayer)) return [];
+    const rank = new Map(order.map((layer, index) => [layer, index]));
+    return importedModules(text5, extname(value.path).toLowerCase()).flatMap((module) => {
+      const dependency = importLayer(module, order);
+      return dependency && dependency !== ownLayer && rank.get(dependency) < rank.get(ownLayer) ? [{ rule: "layer-deps", severity: "deny", message: `Layer violation: ${ownLayer} file ${value.path} must not depend on higher layer ${dependency} (import: ${module}). Move cross-layer orchestration to ${dependency}.`, locator: value.path }] : [];
+    });
+  }
+};
+var RULES = [protectBranch, checkoutOwner, worktreeAdd, addAll, workspaceCwd, pipInstall, editOwner, branchMerged, requirementsEdit, layerDeps];
+
+// hooks/friction.ts
+function recordDeniedDecision(root, decision2, input) {
+  appendLedger(root, "friction", {
+    kind: "friction",
+    ts: Date.now() / 1e3,
+    source: "guard",
+    tool: input.tool,
+    branch: input.branch ?? null,
+    session_id: input.sessionId ?? "",
+    cwd: input.cwd,
+    findings: decision2.findings.filter((finding2) => finding2.severity === "deny").map((finding2) => ({
+      rule: finding2.rule,
+      locator: finding2.locator ?? ""
+    }))
+  });
+}
+
+// hooks/core/policy.ts
+async function evaluateChange(change, identity) {
+  const context = new PolicyContext(change.cwd, identity);
+  const result2 = await evaluate(change, context, RULES);
+  if (result2.action === "deny" && context.gitRoot) {
+    recordDeniedDecision(context.gitRoot, result2, {
+      tool: change.tool,
+      cwd: change.cwd,
+      sessionId: identity.sessionId
+    });
+  }
+  return result2;
+}
+
 // hooks/core/project.ts
-import { basename as basename8, isAbsolute as isAbsolute3, resolve as resolve11 } from "node:path";
-var FILE_TOOLS = /* @__PURE__ */ new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor", "apply_patch"]);
+import { basename as basename9, isAbsolute as isAbsolute4, resolve as resolve14 } from "node:path";
 function splitShell(command2) {
   const parts = [];
   let current = "";
@@ -14445,19 +14723,19 @@ function commandTarget(words, base) {
   if (argv.length === 0) return void 0;
   let workingDirectory = base;
   let dashC;
-  if (["git", "go", "make"].includes(basename8(argv[0]))) {
+  if (["git", "go", "make"].includes(basename9(argv[0]))) {
     const index = argv.indexOf("-C");
     if (index >= 0 && argv[index + 1]) {
       const configuredPath = argv[index + 1];
       dashC = configuredPath;
-      const path = isAbsolute3(configuredPath) ? configuredPath : base.path ? resolve11(base.path, configuredPath) : void 0;
+      const path = isAbsolute4(configuredPath) ? configuredPath : base.path ? resolve14(base.path, configuredPath) : void 0;
       workingDirectory = { ...path ? { path } : {}, source: "git -C" };
-      if (basename8(argv[0]) === "git") argv = [...argv.slice(0, index), ...argv.slice(index + 2)];
+      if (basename9(argv[0]) === "git") argv = [...argv.slice(0, index), ...argv.slice(index + 2)];
     }
   }
   let subcommand;
   let args = argv.slice(1);
-  if (basename8(argv[0]) === "git") {
+  if (basename9(argv[0]) === "git") {
     let index = 1;
     while (index < argv.length && argv[index].startsWith("-")) {
       if (["-c", "--git-dir", "--work-tree", "--namespace", "--config-env"].includes(argv[index])) index += 2;
@@ -14480,7 +14758,7 @@ function commandTargets(command2, base) {
     for (const nested of commandSubstitutions(trimmed)) targets.push(...commandTargets(nested, current));
     const words = shellWords(part);
     if (words[0] === "cd" && words[1]) {
-      const path = isAbsolute3(words[1]) ? words[1] : current.path ? resolve11(current.path, words[1]) : void 0;
+      const path = isAbsolute4(words[1]) ? words[1] : current.path ? resolve14(current.path, words[1]) : void 0;
       current = { ...path ? { path } : {}, source: "command cd" };
       continue;
     }
@@ -14497,14 +14775,14 @@ function commandTargets(command2, base) {
     for (const target of patchFileChanges(match2[2])) {
       targets.push({
         ...target,
-        path: isAbsolute3(target.path) || !current.path ? target.path : resolve11(current.path, target.path)
+        path: isAbsolute4(target.path) || !current.path ? target.path : resolve14(current.path, target.path)
       });
     }
   }
   return targets;
 }
 function wrappedCommand(words) {
-  const executable = basename8(words[0] ?? "");
+  const executable = basename9(words[0] ?? "");
   if (["bash", "sh", "zsh"].includes(executable)) {
     const commandIndex = words.findIndex((word, index) => index > 0 && /^-[^-]*c/.test(word));
     return commandIndex >= 0 ? words[commandIndex + 1] : void 0;
@@ -14589,472 +14867,82 @@ function patchFileChanges(value) {
     return [];
   });
 }
-function projectTool(input) {
-  const { toolName, toolInput, cwd: cwd2 } = input;
-  if (toolName === "Bash" || toolName === "bash" || toolName === "shell" || toolName === "exec_command") {
-    const command2 = typeof toolInput.command === "string" ? toolInput.command : typeof toolInput.cmd === "string" ? toolInput.cmd : "";
-    const configured = typeof toolInput.workdir === "string" && toolInput.workdir.trim() ? toolInput.workdir : void 0;
-    const path = configured ? isAbsolute3(configured) ? configured : resolve11(cwd2, configured) : input.harness === "codex" && toolName === "Bash" ? void 0 : cwd2;
-    return { targets: commandTargets(command2, { ...path ? { path } : {}, source: configured ? "tool workdir" : "hook cwd" }), cwd: cwd2, tool: toolName, command: command2 };
-  }
-  if (toolName === "apply_patch" || input.harness === "opencode" && toolName === "patch") {
-    const patch = toolInput.patchText ?? toolInput.patch ?? toolInput.input ?? toolInput.command;
-    return { targets: patchFileChanges(patch), cwd: cwd2, tool: toolName, command: "" };
-  }
-  if (FILE_TOOLS.has(toolName)) {
-    if (toolName === "str_replace_editor" && toolInput.command === "view") return { targets: [], cwd: cwd2, tool: toolName, command: "" };
-    const path = typeof toolInput.file_path === "string" ? toolInput.file_path : typeof toolInput.notebook_path === "string" ? toolInput.notebook_path : typeof toolInput.path === "string" ? toolInput.path : "";
-    const writing = toolName === "Write" || toolName === "write" || toolName === "str_replace_editor" && toolInput.command === "create";
-    return { targets: path ? [{ kind: "file_change", path, mode: writing ? "write" : "edit", toolInput }] : [], cwd: cwd2, tool: toolName, command: "" };
-  }
-  return { targets: [], cwd: cwd2, tool: toolName, command: "" };
-}
 
-// hooks/core/domain.ts
-function decision(findings) {
-  return { action: findings.some((item) => item.severity === "deny") ? "deny" : findings.some((item) => item.severity === "warn") ? "warn" : "allow", findings };
-}
-function decisionMessage(value) {
-  const severity = value.action === "deny" ? "deny" : "warn";
-  return value.findings.filter((item) => item.severity === severity).map((item) => item.message).join("\n\n");
-}
+// hooks/core/runtime.ts
+import { basename as basename10, dirname as dirname13, isAbsolute as isAbsolute5, resolve as resolve15 } from "node:path";
 
-// hooks/core/engine.ts
-async function evaluate(change, context, rules) {
-  const findings = [];
-  for (const target of change.targets) {
-    const targetContext = context.forTarget(target);
-    for (const rule of rules.filter((candidate) => candidate.targetKind === target.kind)) {
-      try {
-        if (rule.applies(target, targetContext)) findings.push(...await rule.check(target, targetContext));
-      } catch (error) {
-        if (error instanceof InspectionError) findings.push({ rule: rule.name, severity: rule.failurePolicy === "fail_closed" ? "deny" : "warn", message: error.message });
-        else if (rule.failurePolicy === "fail_closed") findings.push({ rule: rule.name, severity: "deny", message: `${rule.name}: policy evaluation failed (fail-closed)` });
-      }
-    }
-  }
-  for (const rule of rules.filter((candidate) => candidate.targetKind === "change")) {
-    try {
-      if (rule.applies(change, context)) findings.push(...await rule.check(change, context));
-    } catch {
-      if (rule.failurePolicy === "fail_closed") findings.push({ rule: rule.name, severity: "deny", message: `${rule.name}: policy evaluation failed (fail-closed)` });
-    }
-  }
-  return decision(findings);
-}
-
-// hooks/core/context.ts
-import { dirname as dirname11, isAbsolute as isAbsolute4, resolve as resolve12 } from "node:path";
-var PolicyContext = class _PolicyContext {
-  constructor(cwd2, identity2, anchorPath = "", inspections = /* @__PURE__ */ new Map()) {
-    this.inspections = inspections;
-    this.cwd = cwd2;
-    this.identity = identity2;
-    this.anchorPath = anchorPath ? isAbsolute4(anchorPath) ? anchorPath : resolve12(cwd2, anchorPath) : "";
-    this.anchorDirectory = this.anchorPath ? dirname11(this.anchorPath) : cwd2;
-  }
-  inspections;
-  cwd;
-  identity;
-  anchorPath;
-  anchorDirectory;
-  forTarget(target) {
-    if (target.kind === "file_change") return new _PolicyContext(this.cwd, this.identity, target.path, this.inspections);
-    return target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.inspections) : this;
-  }
-  catalog(repo) {
-    const key = resolve12(repo);
-    if (!this.inspections.has(key)) this.inspections.set(key, inspectCatalog(key));
-    return this.inspections.get(key);
-  }
-  get sessionId() {
-    return this.identity.sessionId;
-  }
-  get harness() {
-    return this.identity.harness;
-  }
-  get gitRoot() {
-    return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : void 0;
-  }
-  get architecture() {
-    return architectureConfig(this.gitRoot);
-  }
-};
-
-// hooks/rules/index.ts
-import { existsSync as existsSync11, readFileSync as readFileSync7 } from "node:fs";
-import { basename as basename9, dirname as dirname12, extname, join as join19, resolve as resolve13 } from "node:path";
-
-// domain/context/gate.ts
-async function evaluateGate(repo) {
-  const branch = currentBranch(repo), head = headSha(repo), target = localDefaultTarget(repo);
-  const context = branch ? await prContextForRepo(repo) : void 0;
+// domain/context/tool-calls.ts
+import { existsSync as existsSync11, mkdirSync as mkdirSync5, readFileSync as readFileSync7, renameSync as renameSync4, statSync as statSync4, utimesSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join20 } from "node:path";
+var TOOL_CALL_SCHEMA = "devloop.tool-call/v1";
+var FILE_NAME = "tool-calls.jsonl";
+var WINDOW_SECONDS = 3600;
+var COMPACT_INTERVAL_SECONDS = 60;
+function appendToolCall(root, record2, at = Date.now() / 1e3) {
+  const directory = stateDirectory(root);
+  const path = join20(directory, FILE_NAME);
+  const marker = join20(directory, "tool-calls.compact");
   try {
-    const view = branch && context ? await context.getBranch(branch) : void 0;
-    if (view?.error || view?.ambiguous) throw new Error(view.error ?? "Multiple PRs match this branch; select a proposal explicitly");
-    if (headSha(repo) !== head || currentBranch(repo) !== branch) throw new Error("Checkout changed during PR decision");
-    const activePullRequest = view?.selected;
-    return {
-      ...branch ? { branch } : {},
-      head,
-      target,
-      ...context ? { provider: context.reader.provider } : {},
-      ...activePullRequest ? { activePullRequest } : {},
-      protected: isProtectedBranch(branch),
-      inactive: activePullRequest ? pullRequestInactive(activePullRequest) : false,
-      inFlight: activePullRequest ? pullRequestOpen(activePullRequest) : false
-    };
-  } finally {
-    context?.close();
-  }
-}
-
-// hooks/rules/index.ts
-function command(target) {
-  return target;
-}
-function file(target) {
-  return target;
-}
-function finding(rule, message, locator = "") {
-  return [{ rule, severity: "deny", message, ...locator ? { locator } : {} }];
-}
-function commandLine(target) {
-  return target.argv.join(" ");
-}
-var addAll = {
-  name: "add-all",
-  targetKind: "command",
-  applies: (target) => command(target).subcommand === "add",
-  check: (target) => command(target).args.some((arg) => ["-A", "--all", ".", "./"].includes(arg)) ? finding("add-all", "Refusing broad `git add`. Stage explicit paths or use the devloop commit flow so unrelated and sensitive files cannot be captured.", commandLine(command(target))) : []
-};
-var worktreeAdd = {
-  name: "worktree-add",
-  targetKind: "command",
-  applies: (target) => command(target).subcommand === "worktree" && command(target).args[0] === "add",
-  check: (target) => {
-    const runDirectory = command(target).workingDirectory.path;
-    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
-    let primary = repo ?? "<repo>";
-    try {
-      if (repo) primary = listCheckouts(repo).find((entry) => entry.primary)?.path ?? repo;
-    } catch {
+    mkdirSync5(directory, { recursive: true });
+    const due = !existsSync11(marker) || at - statSync4(marker).mtimeMs / 1e3 >= COMPACT_INTERVAL_SECONDS;
+    if (due) {
+      compact(path, at - WINDOW_SECONDS);
+      writeFileSync4(marker, "", { flag: "a" });
+      utimesSync(marker, at, at);
     }
-    return finding("worktree-add", `Direct \`git worktree add\` bypasses devloop lifecycle policy. Use \`"<PLUGIN_ROOT>/scripts/python" "<PLUGIN_ROOT>/scripts/checkout.py" ${basename9(primary)} --worktree <tag>\`.`, commandLine(command(target)));
-  }
-};
-function tagOnlyPush(args, repo) {
-  if (args.some((arg) => ["--all", "--branches", "--mirror", "--follow-tags", "--delete", "-d"].includes(arg))) return false;
-  if (args.includes("--tags")) return true;
-  const positional = args.filter((arg) => !arg.startsWith("-"));
-  const refspecs = positional.slice(1);
-  return refspecs.length > 0 && refspecs.every((raw) => {
-    const spec = raw.replace(/^\+/, "");
-    if (spec.includes(":")) {
-      const [source, destination] = spec.split(":");
-      return Boolean(source) && destination?.startsWith("refs/tags/") === true;
-    }
-    if (spec.startsWith("refs/tags/")) return true;
-    return refExists(repo, `refs/tags/${spec}`) && !refExists(repo, `refs/heads/${spec}`);
-  });
-}
-var protectBranch = {
-  name: "protect-branch",
-  failurePolicy: "fail_closed",
-  targetKind: "command",
-  applies: (target) => ["commit", "push"].includes(command(target).subcommand ?? ""),
-  check: (target) => {
-    const value = command(target);
-    const runDirectory = value.workingDirectory.path;
-    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
-    if (!repo) return [];
-    const branch = currentBranch(repo);
-    const gate = { protected: isProtectedBranch(branch), branch };
-    if (!gate.protected || value.subcommand === "push" && tagOnlyPush(value.args, repo)) return [];
-    return finding("protect-branch", `Refusing \`git commit/push\` on protected branch '${gate.branch ?? "?"}'. Create a feature branch with the devloop branch command first.`, commandLine(value));
-  }
-};
-var checkoutOwner = {
-  name: "checkout-owner",
-  failurePolicy: "fail_closed",
-  targetKind: "command",
-  applies: (target) => command(target).subcommand === "switch" || command(target).subcommand === "checkout" && !command(target).args.includes("--"),
-  check: (target, context) => {
-    if (!context.sessionId) return [];
-    const runDirectory = command(target).workingDirectory.path;
-    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
-    if (!repo) return [];
-    if (!acquireOwner(repo, context.identity)) return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
-    return [];
-  }
-};
-function pipInstallArgs(argv) {
-  const base = basename9(argv[0] ?? "");
-  const index = argv.indexOf("install");
-  if ((base === "pip" || base === "pip3") && index > 0) return argv.slice(index + 1);
-  if (base.startsWith("python") && argv[1] === "-m" && argv[2] === "pip" && index >= 3) return argv.slice(index + 1);
-  return void 0;
-}
-var pipInstall = {
-  name: "pip-install",
-  targetKind: "command",
-  applies: () => true,
-  check: async (target, context) => {
-    const value = command(target);
-    const args = pipInstallArgs(value.argv);
-    if (!args || args.includes("-e") && args.includes(".")) return [];
-    const runDirectory = value.workingDirectory.path;
-    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
-    if (!repo) return [];
-    const catalog = await context.catalog(repo);
-    if (catalog.components.length === 0) return [];
-    const component = enclosingComponent(runDirectory, catalog).path;
-    if (!existsSync11(join19(component, "pyproject.toml")) || !existsSync11(join19(component, "uv.lock"))) return [];
-    return finding("pip-install", "This component is uv-managed. Use `uv add` or `uv sync`; direct `pip install` bypasses pyproject.toml and uv.lock.", commandLine(value));
-  }
-};
-var PROJECT_COMMANDS = {
-  npm: /* @__PURE__ */ new Set(["ci", "install", "run", "start", "test", "publish"]),
-  pnpm: /* @__PURE__ */ new Set(["add", "build", "check", "install", "lint", "run", "test"]),
-  yarn: /* @__PURE__ */ new Set(["add", "build", "install", "lint", "run", "test"]),
-  uv: /* @__PURE__ */ new Set(["add", "build", "lock", "run", "sync", "tree", "venv"]),
-  go: /* @__PURE__ */ new Set(["build", "fmt", "generate", "get", "list", "mod", "run", "test", "vet", "work"]),
-  cargo: /* @__PURE__ */ new Set(["bench", "build", "check", "clippy", "fmt", "run", "test"])
-};
-function projectLocal(value) {
-  const base = basename9(value.argv[0] ?? "");
-  if (base === "pytest") return true;
-  if (base === "make") return !value.args.every((arg) => ["-h", "--help", "-v", "--version", "help"].includes(arg));
-  if (["npm", "pnpm"].includes(base) && value.argv.some((arg) => arg === "-g" || arg === "--global")) return false;
-  const subcommand = value.argv.slice(1).find((arg) => !arg.startsWith("-"));
-  return subcommand !== void 0 && PROJECT_COMMANDS[base]?.has(subcommand) === true;
-}
-function workspaceRoot(path) {
-  return workspaces().some((root) => resolve13(root) === resolve13(path)) || WorkspaceContext.load(path) !== void 0 && !findGitRoot(path);
-}
-var workspaceCwd = {
-  name: "workspace-cwd",
-  targetKind: "command",
-  applies: (target) => projectLocal(command(target)),
-  check: (target) => {
-    const path = command(target).workingDirectory.path;
-    if (!path || !workspaceRoot(path)) return [];
-    const names = WorkspaceContext.load(path)?.subprojects.slice(0, 10).map((item) => item.name).join(", ");
-    return finding("workspace-cwd", `You're at aggregate workspace '${resolve13(path)}', not a subproject. Enter a repository or pass --repo explicitly.${names ? ` Subprojects: ${names}` : ""}`, commandLine(command(target)));
-  }
-};
-var editOwner = {
-  name: "edit-owner",
-  failurePolicy: "fail_closed",
-  targetKind: "file_change",
-  applies: () => true,
-  check: (target, context) => {
-    if (!context.sessionId || !context.gitRoot) return [];
-    const repo = context.gitRoot;
-    if (isIgnored(repo, context.anchorPath || file(target).path)) return [];
-    return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
-  }
-};
-var branchMerged = {
-  name: "branch-merged",
-  failurePolicy: "fail_closed",
-  targetKind: "file_change",
-  applies: () => true,
-  check: async (target, context) => {
-    if (!context.gitRoot) return [];
-    const gate = await evaluateGate(context.gitRoot);
-    const pr = gate.activePullRequest;
-    return gate.inactive ? finding("branch-merged", `Branch '${gate.branch ?? "?"}' is inactive (${pr ? `${pullRequestLabel(gate.provider, pr.number)} ${pr.state}` : "PR/MR finished"}). Cut a new branch from origin/${gate.target} before editing.`, file(target).path) : [];
-  }
-};
-var requirementsEdit = {
-  name: "requirements-edit",
-  targetKind: "file_change",
-  applies: () => true,
-  check: (target, context) => {
-    const path = context.anchorPath || file(target).path;
-    if (basename9(path) !== "requirements.txt") return [];
-    const parent = dirname12(path);
-    return existsSync11(join19(parent, "pyproject.toml")) || existsSync11(join19(dirname12(parent), "pyproject.toml")) ? finding("requirements-edit", `\`${path}\` is generated dependency output. Edit pyproject.toml, then regenerate it with uv.`, file(target).path) : [];
-  }
-};
-function stringArray(value) {
-  return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
-}
-function resultingText(target) {
-  const input = target.toolInput;
-  if (!input) return void 0;
-  if (typeof input.content === "string") return input.content;
-  if (typeof input.file_text === "string") return input.file_text;
-  let current;
-  try {
-    current = readFileSync7(target.path, "utf8");
+    appendLedger(root, "tool-calls", record2);
   } catch {
-    current = "";
   }
-  if (Array.isArray(input.edits)) {
-    for (const raw of input.edits) {
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
-      const edit = raw;
-      if (typeof edit.old_string === "string") current = current.replace(edit.old_string, typeof edit.new_string === "string" ? edit.new_string : "");
-    }
-    return current;
-  }
-  const oldText = typeof input.old_string === "string" ? input.old_string : typeof input.old_str === "string" ? input.old_str : void 0;
-  const newText = typeof input.new_string === "string" ? input.new_string : typeof input.new_str === "string" ? input.new_str : "";
-  if (oldText === void 0) return current;
-  return input.replace_all === true ? current.split(oldText).join(newText) : current.replace(oldText, newText);
 }
-function layerOf(value, layers) {
-  for (const [fragment, layer] of Object.entries(layers)) if (typeof layer === "string" && value.includes(fragment)) return layer;
+function toolCallStartedAt(root, callId, at = Date.now() / 1e3) {
+  if (!callId) return void 0;
+  try {
+    const rows2 = readFileSync7(join20(stateDirectory(root), FILE_NAME), "utf8").trimEnd().split("\n").reverse();
+    for (const row of rows2) {
+      let value;
+      try {
+        value = JSON.parse(row);
+      } catch {
+        continue;
+      }
+      if (value === null || typeof value !== "object" || Array.isArray(value)) continue;
+      const record2 = value;
+      if (typeof record2.ts !== "number") continue;
+      if (record2.ts < at - WINDOW_SECONDS) break;
+      if (record2.schema === TOOL_CALL_SCHEMA && record2.phase === "started" && record2.call_id === callId) return record2.ts;
+    }
+  } catch {
+  }
   return void 0;
 }
-function importedModules(source, extension) {
-  const patterns2 = extension === ".py" ? [/^\s*import\s+([\w.]+)/gm, /^\s*from\s+([\w.]+)\s+import\s+/gm] : [/(?:import|export)\s+(?:[^"']+?\s+from\s+)?["']([^"']+)["']/g, /require\(\s*["']([^"']+)["']\s*\)/g];
-  return patterns2.flatMap((pattern) => [...source.matchAll(pattern)].map((match2) => match2[1] ?? "")).filter(Boolean);
-}
-function importLayer(module, order) {
-  const segments = new Set(module.split(/[./\\]/));
-  return order.find((layer) => segments.has(layer));
-}
-var layerDeps = {
-  name: "layer-deps",
-  targetKind: "file_change",
-  applies: (_target, context) => context.architecture.enabled === true && stringArray(context.architecture.order).length > 0,
-  check: (target, context) => {
-    const value = file(target);
-    const config = context.architecture;
-    const layers = config.layers !== null && typeof config.layers === "object" && !Array.isArray(config.layers) ? config.layers : {};
-    const order = stringArray(config.order);
-    const ownLayer = layerOf(value.path, layers);
-    const text5 = resultingText(value);
-    if (!ownLayer || text5 === void 0 || !order.includes(ownLayer)) return [];
-    const rank = new Map(order.map((layer, index) => [layer, index]));
-    return importedModules(text5, extname(value.path).toLowerCase()).flatMap((module) => {
-      const dependency = importLayer(module, order);
-      return dependency && dependency !== ownLayer && rank.get(dependency) < rank.get(ownLayer) ? [{ rule: "layer-deps", severity: "deny", message: `Layer violation: ${ownLayer} file ${value.path} must not depend on higher layer ${dependency} (import: ${module}). Move cross-layer orchestration to ${dependency}.`, locator: value.path }] : [];
+function compact(path, cutoff) {
+  if (!existsSync11(path)) return;
+  try {
+    const retained = readFileSync7(path, "utf8").split("\n").flatMap((line3) => {
+      try {
+        const record2 = JSON.parse(line3);
+        return record2 !== null && typeof record2 === "object" && !Array.isArray(record2) && typeof record2.ts === "number" && record2.ts >= cutoff ? [JSON.stringify(record2)] : [];
+      } catch {
+        return [];
+      }
     });
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync4(temporary, retained.map((line3) => `${line3}
+`).join(""), "utf8");
+    renameSync4(temporary, path);
+  } catch {
   }
-};
-var RULES = [protectBranch, checkoutOwner, worktreeAdd, addAll, workspaceCwd, pipInstall, editOwner, branchMerged, requirementsEdit, layerDeps];
-
-// hooks/friction.ts
-function recordDeniedDecision(root, decision2, input) {
-  appendLedger(root, "friction", {
-    kind: "friction",
-    ts: Date.now() / 1e3,
-    source: "guard",
-    tool: input.tool,
-    branch: input.branch ?? null,
-    session_id: input.sessionId ?? "",
-    cwd: input.cwd,
-    findings: decision2.findings.filter((finding2) => finding2.severity === "deny").map((finding2) => ({
-      rule: finding2.rule,
-      locator: finding2.locator ?? ""
-    }))
-  });
 }
 
-// hooks/core/policy.ts
-async function evaluateTool(input) {
-  const change = projectTool(input);
-  const identity2 = {
-    harness: input.harness,
-    sessionId: typeof input.toolInput.session_id === "string" ? input.toolInput.session_id : ""
-  };
-  const context = new PolicyContext(input.cwd, identity2);
-  const result2 = await evaluate(change, context, RULES);
-  if (result2.action === "deny" && context.gitRoot) {
-    recordDeniedDecision(context.gitRoot, result2, {
-      tool: input.toolName,
-      cwd: input.cwd,
-      sessionId: identity2.sessionId
-    });
-  }
-  return result2;
-}
-async function deniedReason(input) {
-  const result2 = await evaluateTool(input);
-  return result2.action === "deny" ? decisionMessage(result2) : void 0;
-}
-
-// adapters/hook-payload.ts
-function resolveProcessHarness(env = process.env) {
-  const explicit = env.DEVLOOP_HARNESS;
-  const hooksDir = env.DEVLOOP_HOOKS_DIR;
-  const absoluteHooksDir = typeof hooksDir === "string" && /^(?:\/|[A-Za-z]:[\\/])/.test(hooksDir);
-  if (explicit === "codex" && absoluteHooksDir) {
-    return "trae";
-  }
-  if (explicit === "antigravity" || explicit === "codex" || explicit === "trae" || explicit === "claude") {
-    return explicit;
-  }
-  return "claude";
-}
-async function preToolDecision(payload, configured) {
-  const harness = configured ?? "claude";
-  const rawInput = payload.tool_input;
-  const toolInput = rawInput !== null && typeof rawInput === "object" && !Array.isArray(rawInput) ? { ...rawInput } : { input: String(rawInput ?? "") };
-  if (typeof payload.session_id === "string") toolInput.session_id = payload.session_id;
-  const reason = await deniedReason({
-    harness,
-    toolName: typeof payload.tool_name === "string" ? payload.tool_name : "",
-    toolInput,
-    cwd: typeof payload.cwd === "string" ? payload.cwd : process.cwd()
-  });
-  if (!reason) return {};
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: reason
-    },
-    systemMessage: reason
-  };
-}
-
-// adapters/codex/index.ts
-function evaluateCodexPreTool(payload) {
-  return preToolDecision(payload, "codex");
-}
-function codexToolFailed(payload) {
-  const response = payload.tool_response;
-  if (typeof payload.tool_name === "string" && payload.tool_name.startsWith("mcp__")) {
-    return response !== null && typeof response === "object" && !Array.isArray(response) && response.isError === true;
-  }
-  if (!["Bash", "apply_patch"].includes(String(payload.tool_name)) || typeof response !== "string") return false;
-  const outputStart = response.indexOf("\nOutput:");
-  if (outputStart < 0) return false;
-  const header = response.slice(0, outputStart);
-  const exitCode = /^(?:Exit code: |Process exited with code )(-?\d+)$/m.exec(header);
-  return exitCode !== null && Number(exitCode[1]) !== 0;
-}
-var codexProcessAdapter = {
-  harness: "codex",
-  preTool: evaluateCodexPreTool
-};
-
-// adapters/process-hooks.ts
-function string2(value) {
-  return typeof value === "string" ? value : "";
-}
-function cwd(payload) {
-  return string2(payload.cwd) || process.cwd();
-}
-function sessionId(payload) {
-  return string2(payload.session_id);
-}
-function identity(payload, harness) {
-  return { harness, sessionId: sessionId(payload) };
-}
-async function initializeBoard(payload, harness = "claude") {
-  const directory = cwd(payload);
+// hooks/core/runtime.ts
+async function initializeBoard(session) {
+  const directory = session.cwd;
   const workspaceRoot2 = findContainingWorkspace(directory) ?? maybeRegisterWorkspace(directory);
   const workspace = workspaceRoot2 ? WorkspaceContext.refresh(workspaceRoot2) : void 0;
   const repo = findGitRoot(directory);
   const root = workspaceRoot2 ?? repo;
   if (!root) return { watchPaths: [] };
-  const runtime = new BoardRuntime(root, { harness, sessionId: sessionId(payload) || identityFromEnvironment().sessionId || "anon" }, workspace, repo);
+  const runtime = new BoardRuntime(root, boardSession(session), workspace, repo);
   const watchPaths = /* @__PURE__ */ new Set();
   if (workspace?.agentsDocument.path) watchPaths.add(workspace.agentsDocument.path);
   for (const project of workspace?.subprojects ?? []) {
@@ -15067,77 +14955,52 @@ async function initializeBoard(payload, harness = "claude") {
   }
   return { runtime, watchPaths: [...watchPaths] };
 }
-async function sessionStartOutput(payload, harness = "claude") {
-  const { runtime, watchPaths } = await initializeBoard(payload, harness);
-  const content = await runtime?.deliverPrompt("session_start");
-  const deliveredWatches = harness === "claude" ? watchPaths : [];
-  if (!content && deliveredWatches.length === 0) return {};
-  return {
-    hookSpecificOutput: {
-      hookEventName: "SessionStart",
-      ...content ? { additionalContext: content } : {},
-      ...deliveredWatches.length ? { watchPaths: deliveredWatches } : {}
-    }
-  };
-}
-async function userPromptOutput(payload, harness = "claude") {
-  const content = await (await BoardRuntime.resolve(cwd(payload), sessionId(payload), harness))?.deliverPrompt("user_prompt");
-  return content ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: content } } : {};
-}
-async function afterCompact(payload, harness = "claude") {
-  await (await BoardRuntime.resolve(cwd(payload), sessionId(payload), harness))?.afterCompact();
-}
-function afterCwdChanged(payload) {
-  const directory = string2(payload.new_cwd) || cwd(payload);
-  const repo = findGitRoot(directory);
-  const workspace = findContainingWorkspace(directory);
-  if (repo && workspace) recordActiveRepo(workspace, repo, sessionId(payload));
+function afterCwdChanged(session) {
+  const repo = findGitRoot(session.cwd);
+  const workspace = findContainingWorkspace(session.cwd);
+  if (repo && workspace) recordActiveRepo(workspace, repo, session.sessionId);
 }
 var STATE_SUBCOMMANDS = /* @__PURE__ */ new Set(["commit", "push", "checkout", "switch", "reset", "merge", "rebase", "pull", "fetch"]);
-function afterTool(payload, harness) {
-  const input = payload.tool_input;
-  const toolInput = input !== null && typeof input === "object" && !Array.isArray(input) ? { ...input } : { input: string2(input) };
-  if (sessionId(payload)) toolInput.session_id = sessionId(payload);
-  const change = projectTool({ harness, toolName: string2(payload.tool_name), toolInput, cwd: cwd(payload) });
+function afterTool({ session, change }) {
   for (const target of change.targets) {
     if (target.kind !== "command" || !target.subcommand || !STATE_SUBCOMMANDS.has(target.subcommand) || !target.workingDirectory.path) continue;
     const repo = findGitRoot(target.workingDirectory.path);
     if (!repo) continue;
     const workspace = findContainingWorkspace(repo);
-    if (workspace) recordActiveRepo(workspace, repo, sessionId(payload));
-    if (target.subcommand !== "fetch") acquireOwner(repo, identity(payload, harness), currentBranch(repo) ?? "");
+    if (workspace) recordActiveRepo(workspace, repo, session.sessionId);
+    if (target.subcommand !== "fetch") acquireOwner(repo, session, currentBranch(repo) ?? "");
   }
 }
-function afterFileChanged(payload) {
-  const path = string2(payload.file_path);
+function afterFileChanged(path) {
   if (basename10(path) !== "AGENTS.md") return;
   const workspace = findContainingWorkspace(path);
   if (workspace) WorkspaceContext.refresh(workspace);
 }
-function recordToolCall(payload, harness) {
-  const event = string2(payload.hook_event_name);
-  if (!["PreToolUse", "PostToolUse", "PostToolUseFailure"].includes(event)) return;
-  const rawInput = payload.tool_input;
-  const toolInput = rawInput !== null && typeof rawInput === "object" && !Array.isArray(rawInput) ? rawInput : { input: String(rawInput ?? "") };
-  const directory = cwd(payload);
-  const change = projectTool({ harness, toolName: string2(payload.tool_name), toolInput, cwd: directory });
+function beginTool(call) {
+  recordToolCall(call, "started");
+  return evaluateChange(call.change, call.session);
+}
+function finishTool(call, outcome) {
+  recordToolCall(call, outcome);
+  if (outcome === "succeeded") afterTool(call);
+}
+function recordToolCall(call, status) {
+  const { session, change, callId, paths = [] } = call;
+  const directory = change.cwd;
   const anchors = [];
   for (const target of change.targets) {
     if (target.kind === "file_change") {
-      const path = isAbsolute5(target.path) ? target.path : resolve14(directory, target.path);
+      const path = isAbsolute5(target.path) ? target.path : resolve15(directory, target.path);
       anchors.push(dirname13(path));
     } else if (target.workingDirectory.path) anchors.push(target.workingDirectory.path);
   }
-  for (const key of ["file_path", "notebook_path", "path"]) {
-    const value = toolInput[key];
-    if (typeof value !== "string" || !value.trim()) continue;
-    const path = isAbsolute5(value) ? value : resolve14(directory, value);
+  for (const value of paths) {
+    const path = isAbsolute5(value) ? value : resolve15(directory, value);
     anchors.push(dirname13(path));
   }
   if (anchors.length === 0) anchors.push(directory);
   const timestamp = Date.now() / 1e3;
-  const callId = string2(payload.tool_use_id);
-  const phase = event === "PreToolUse" ? "started" : "finished";
+  const phase = status === "started" ? "started" : "finished";
   const roots = /* @__PURE__ */ new Set();
   for (const anchor of new Set(anchors)) {
     try {
@@ -15147,36 +15010,40 @@ function recordToolCall(payload, harness) {
     }
   }
   for (const root of roots) {
-    const record2 = {
-      schema: TOOL_CALL_SCHEMA,
-      kind: "tool_call",
-      phase,
-      ts: timestamp,
-      call_id: callId,
-      session_id: sessionId(payload),
-      harness,
-      tool: string2(payload.tool_name)
-    };
-    if (phase === "finished") {
-      record2.outcome = event === "PostToolUseFailure" || harness === "codex" && codexToolFailed(payload) ? "failed" : "succeeded";
-      const started = toolCallStartedAt(root, callId, timestamp);
-      if (started !== void 0) record2.duration_ms = Math.max(0, Math.round((timestamp - started) * 1e3));
+    try {
+      const record2 = {
+        schema: TOOL_CALL_SCHEMA,
+        kind: "tool_call",
+        phase,
+        ts: timestamp,
+        call_id: callId,
+        session_id: session.sessionId,
+        harness: session.harness,
+        tool: change.tool
+      };
+      if (phase === "finished") {
+        record2.outcome = status;
+        const started = toolCallStartedAt(root, callId, timestamp);
+        if (started !== void 0) record2.duration_ms = Math.max(0, Math.round((timestamp - started) * 1e3));
+      }
+      appendToolCall(root, record2, timestamp);
+    } catch (error) {
+      console.warn("devloop tool recording failed", session.harness, callId, root, String(error));
     }
-    appendToolCall(root, record2, timestamp);
   }
 }
-async function endSession(payload, harness) {
+async function endSession(session) {
   try {
-    await new BoardStore({ harness, sessionId: sessionId(payload) || identityFromEnvironment().sessionId || "anon" }).clear();
+    await new BoardStore(boardSession(session)).clear();
   } catch {
   }
-  releaseSessionOwners(payload, harness, { ending: true });
+  releaseSessionOwners(session, { ending: true });
 }
-function releaseSessionOwners(payload, harness, { locations = [], ending = false } = {}) {
-  const directory = cwd(payload);
+function releaseSessionOwners(session, { locations = [], ending = false } = {}) {
+  const directory = session.cwd;
   const direct = findGitRoot(directory);
   const workspace = findContainingWorkspace(directory) ?? (direct ? findContainingWorkspace(direct) : void 0);
-  if (ending && workspace) clearActiveRepo(workspace, sessionId(payload));
+  if (ending && workspace) clearActiveRepo(workspace, session.sessionId);
   const candidates = /* @__PURE__ */ new Set();
   if (direct) candidates.add(direct);
   const workspaceContext = workspace ? WorkspaceContext.load(workspace) ?? WorkspaceContext.refresh(workspace) : void 0;
@@ -15199,39 +15066,137 @@ function releaseSessionOwners(payload, harness, { locations = [], ending = false
   }
   for (const repo of candidates) {
     try {
-      releaseOwner(repo, identity(payload, harness));
+      releaseOwner(repo, session);
     } catch (error) {
       console.warn("devloop checkout writer release failed", repo, String(error));
     }
   }
 }
 
+// adapters/tools.ts
+import { isAbsolute as isAbsolute6, resolve as resolve16 } from "node:path";
+var FILE_TOOLS = /* @__PURE__ */ new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor"]);
+function fileContents(input) {
+  if (typeof input.content === "string") return { content: input.content };
+  if (typeof input.file_text === "string") return { content: input.file_text };
+  const edits = Array.isArray(input.edits) ? input.edits : [input];
+  return {
+    edits: edits.flatMap((edit) => {
+      if (!edit || typeof edit !== "object") return [];
+      const fields = edit;
+      const before = fields.old_string ?? fields.old_str;
+      const after = fields.new_string ?? fields.new_str;
+      if (typeof before !== "string") return [];
+      return [{ before, after: typeof after === "string" ? after : "", all: fields.replace_all === true }];
+    })
+  };
+}
+function projectTool(input) {
+  const { toolName, toolInput, cwd } = input;
+  if (toolName === "Bash" || toolName === "bash" || toolName === "shell" || toolName === "exec_command") {
+    const command2 = typeof toolInput.command === "string" ? toolInput.command : typeof toolInput.cmd === "string" ? toolInput.cmd : "";
+    const configured = typeof toolInput.workdir === "string" && toolInput.workdir.trim() ? toolInput.workdir : void 0;
+    const path = configured ? isAbsolute6(configured) ? configured : resolve16(cwd, configured) : input.harness === "codex" && toolName === "Bash" ? void 0 : cwd;
+    return { targets: commandTargets(command2, { ...path ? { path } : {}, source: configured ? "tool workdir" : "hook cwd" }), cwd, tool: toolName, command: command2 };
+  }
+  if (toolName === "apply_patch" || input.harness === "opencode" && toolName === "patch") {
+    const patch = toolInput.patchText ?? toolInput.patch ?? toolInput.input ?? toolInput.command;
+    return { targets: patchFileChanges(patch), cwd, tool: toolName, command: "" };
+  }
+  if (FILE_TOOLS.has(toolName)) {
+    if (toolName === "str_replace_editor" && toolInput.command === "view") return { targets: [], cwd, tool: toolName, command: "" };
+    const path = typeof toolInput.file_path === "string" ? toolInput.file_path : typeof toolInput.notebook_path === "string" ? toolInput.notebook_path : typeof toolInput.path === "string" ? toolInput.path : "";
+    const writing = toolName === "Write" || toolName === "write" || toolName === "str_replace_editor" && toolInput.command === "create";
+    return { targets: path ? [{ kind: "file_change", path, mode: writing ? "write" : "edit", ...fileContents(toolInput) }] : [], cwd, tool: toolName, command: "" };
+  }
+  return { targets: [], cwd, tool: toolName, command: "" };
+}
+function toolCall(session, toolName, raw, callId = "") {
+  const toolInput = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? raw : { input: String(raw ?? "") };
+  const change = projectTool({ harness: session.harness, cwd: session.cwd, toolName, toolInput });
+  const paths = [toolInput.file_path, toolInput.notebook_path, toolInput.path].filter((path) => typeof path === "string" && !!path.trim());
+  return { session, change, callId, paths };
+}
+
+// adapters/process-hooks.ts
+function string2(value) {
+  return typeof value === "string" ? value : "";
+}
+async function sessionStartOutput(session, adapter) {
+  const { runtime, watchPaths } = await initializeBoard(session);
+  const content = await runtime?.deliverPrompt("session_start");
+  const deliveredWatches = adapter.watchPaths ? watchPaths : [];
+  if (!content && deliveredWatches.length === 0) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      ...content ? { additionalContext: content } : {},
+      ...deliveredWatches.length ? { watchPaths: deliveredWatches } : {}
+    }
+  };
+}
+async function userPromptOutput(session) {
+  const content = await (await BoardRuntime.forSession(session))?.deliverPrompt("user_prompt");
+  return content ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: content } } : {};
+}
+async function afterCompact(session) {
+  await (await BoardRuntime.forSession(session))?.afterCompact();
+}
+async function runProcessHook(payload, adapter) {
+  const session = {
+    harness: adapter.harness,
+    sessionId: string2(payload.session_id),
+    cwd: string2(payload.cwd) || process.cwd()
+  };
+  switch (payload.hook_event_name) {
+    case "PreToolUse": {
+      const call = toolCall(session, string2(payload.tool_name), payload.tool_input, string2(payload.tool_use_id));
+      const decision2 = await beginTool(call);
+      if (decision2.action !== "deny") return {};
+      const reason = decisionMessage(decision2);
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: reason
+        },
+        systemMessage: reason
+      };
+    }
+    case "PostToolUse":
+    case "PostToolUseFailure": {
+      const failed = payload.hook_event_name === "PostToolUseFailure" || adapter.toolFailed?.(payload);
+      const call = toolCall(session, string2(payload.tool_name), payload.tool_input, string2(payload.tool_use_id));
+      finishTool(call, failed ? "failed" : "succeeded");
+      break;
+    }
+    case "SessionStart":
+      return sessionStartOutput(session, adapter);
+    case "UserPromptSubmit":
+      return userPromptOutput(session);
+    case "PostCompact":
+      await afterCompact(session);
+      break;
+    case "CwdChanged":
+      afterCwdChanged({ ...session, cwd: string2(payload.new_cwd) || session.cwd });
+      break;
+    case "FileChanged":
+      afterFileChanged(string2(payload.file_path));
+      break;
+    case "SessionEnd":
+      await endSession(session);
+      break;
+  }
+  return {};
+}
+
 // adapters/antigravity/index.ts
-import { isAbsolute as isAbsolute6 } from "node:path";
+import { isAbsolute as isAbsolute7 } from "node:path";
 function object8(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 function absolutePath(value) {
-  return typeof value === "string" && isAbsolute6(value);
-}
-function projectCall(input, call) {
-  const args = object8(call.args);
-  const tool = call.name;
-  const command2 = tool === "run_command";
-  const toolName = command2 ? "shell" : tool === "write_file" ? "write" : tool === "edit_file" ? "edit" : "";
-  return {
-    ...input,
-    tool_use_id: call.id,
-    tool_name: toolName,
-    tool_input: command2 ? { command: args.CommandLine } : { path: args.Path }
-  };
-}
-function recordActivity(payload) {
-  try {
-    recordToolCall(payload, "antigravity");
-  } catch {
-    console.warn("devloop Antigravity tool activity could not be recorded");
-  }
+  return typeof value === "string" && isAbsolute7(value);
 }
 async function runAntigravityHook(input) {
   const event = input.hookEventName;
@@ -15239,60 +15204,76 @@ async function runAntigravityHook(input) {
   const directory = input.cwd;
   const fallback = event === "PreToolUse" ? { decision: "allow" } : {};
   if (typeof id !== "string" || !id.trim() || !absolutePath(directory)) return fallback;
-  const payload = { cwd: directory, session_id: id, hook_event_name: event };
+  const session = { cwd: directory, sessionId: id, harness: "antigravity", writerPid: 0 };
   if (event === "SessionStart" || event === "PreInvocation") {
-    const board = event === "SessionStart" ? (await initializeBoard(payload, "antigravity")).runtime : await BoardRuntime.resolve(directory, id, "antigravity");
+    const board = event === "SessionStart" ? (await initializeBoard(session)).runtime : await BoardRuntime.forSession(session);
     const text5 = await board?.deliverPrompt(event === "SessionStart" ? "session_start" : "user_prompt");
     return text5 ? { injectSteps: [{ systemMessage: { systemMessage: text5 } }] } : {};
   }
   if (event === "Stop") {
     if (input.fullyIdle === true) {
       const workspaces2 = Array.isArray(input.workspacePaths) ? input.workspacePaths.filter(absolutePath) : [];
-      releaseSessionOwners(payload, "antigravity", { locations: workspaces2 });
+      releaseSessionOwners(session, { locations: workspaces2 });
     }
     return {};
   }
   if (event !== "PreToolUse" && event !== "PostToolUse") return {};
-  const call = object8(input.toolCall);
-  const projected = projectCall(payload, call);
-  const toolName = projected.tool_name;
-  if (typeof toolName !== "string" || !toolName) return fallback;
+  const native = object8(input.toolCall);
+  const args = object8(native.args);
+  const name = native.name;
+  const tool = name === "run_command" ? "shell" : name === "write_file" ? "write" : name === "edit_file" ? "edit" : "";
+  if (!tool) return fallback;
+  const values = tool === "shell" ? { command: args.CommandLine } : { path: args.Path };
+  const call = toolCall(session, tool, values, typeof native.id === "string" ? native.id : "");
   if (event === "PreToolUse") {
-    recordActivity(projected);
-    const reason = await deniedReason({
-      harness: "antigravity",
-      cwd: directory,
-      toolName,
-      toolInput: { ...object8(projected.tool_input), session_id: id }
-    });
-    return reason ? { decision: "deny", reason } : fallback;
+    const decision2 = await beginTool(call);
+    return decision2.action === "deny" ? { decision: "deny", reason: decisionMessage(decision2) } : fallback;
   }
-  if (typeof input.error === "string" && input.error) {
-    recordActivity({ ...projected, hook_event_name: "PostToolUseFailure" });
-  } else if (object8(call.args).IsDaemon !== true) {
-    recordActivity(projected);
-    afterTool(projected, "antigravity");
-  }
+  if (typeof input.error === "string" && input.error) finishTool(call, "failed");
+  else if (args.IsDaemon !== true) finishTool(call, "succeeded");
   return {};
 }
 
 // adapters/claude/index.ts
-function evaluateClaudePreTool(payload) {
-  return preToolDecision(payload, "claude");
-}
 var claudeProcessAdapter = {
   harness: "claude",
-  preTool: evaluateClaudePreTool
+  watchPaths: true
+};
+
+// adapters/codex/index.ts
+function codexToolFailed(payload) {
+  const response = payload.tool_response;
+  if (typeof payload.tool_name === "string" && payload.tool_name.startsWith("mcp__")) {
+    return response !== null && typeof response === "object" && !Array.isArray(response) && response.isError === true;
+  }
+  if (!["Bash", "apply_patch"].includes(String(payload.tool_name)) || typeof response !== "string") return false;
+  const outputStart = response.indexOf("\nOutput:");
+  if (outputStart < 0) return false;
+  const header = response.slice(0, outputStart);
+  const exitCode = /^(?:Exit code: |Process exited with code )(-?\d+)$/m.exec(header);
+  return exitCode !== null && Number(exitCode[1]) !== 0;
+}
+var codexProcessAdapter = {
+  harness: "codex",
+  toolFailed: codexToolFailed
 };
 
 // adapters/trae/index.ts
-function evaluateTraePreTool(payload) {
-  return preToolDecision(payload, "trae");
+var traeProcessAdapter = { harness: "trae" };
+
+// adapters/hook-payload.ts
+function resolveProcessHarness(env = process.env) {
+  const explicit = env.DEVLOOP_HARNESS;
+  const hooksDir = env.DEVLOOP_HOOKS_DIR;
+  const absoluteHooksDir = typeof hooksDir === "string" && /^(?:\/|[A-Za-z]:[\\/])/.test(hooksDir);
+  if (explicit === "codex" && absoluteHooksDir) {
+    return "trae";
+  }
+  if (explicit === "antigravity" || explicit === "codex" || explicit === "trae" || explicit === "claude") {
+    return explicit;
+  }
+  return "claude";
 }
-var traeProcessAdapter = {
-  harness: "trae",
-  preTool: evaluateTraePreTool
-};
 
 // hooks/runtime.ts
 function readPayload() {
@@ -15303,24 +15284,15 @@ function readPayload() {
     return {};
   }
 }
-async function run(payload, adapter) {
-  const event = typeof payload.hook_event_name === "string" ? payload.hook_event_name : "";
-  recordToolCall(payload, adapter.harness);
-  if (event === "PreToolUse") return adapter.preTool(payload);
-  if (event === "SessionStart") return sessionStartOutput(payload, adapter.harness);
-  if (event === "UserPromptSubmit") return userPromptOutput(payload, adapter.harness);
-  if (event === "PostCompact") await afterCompact(payload, adapter.harness);
-  else if (event === "PostToolUse") afterTool(payload, adapter.harness);
-  else if (event === "CwdChanged") afterCwdChanged(payload);
-  else if (event === "FileChanged") afterFileChanged(payload);
-  else if (event === "SessionEnd") await endSession(payload, adapter.harness);
-  return {};
-}
+var adapters = {
+  codex: codexProcessAdapter,
+  claude: claudeProcessAdapter,
+  trae: traeProcessAdapter
+};
 try {
   const payload = readPayload();
   const harness = resolveProcessHarness();
-  const adapter = harness === "codex" ? codexProcessAdapter : harness === "trae" ? traeProcessAdapter : claudeProcessAdapter;
-  const output = harness === "antigravity" ? await runAntigravityHook(payload) : await run(payload, adapter);
+  const output = harness === "antigravity" ? await runAntigravityHook(payload) : await runProcessHook(payload, adapters[harness]);
   process.stdout.write(JSON.stringify(output));
 } catch {
   process.stdout.write("{}");

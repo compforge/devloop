@@ -3,13 +3,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { initializeBoard, afterTool, endSession, recordToolCall } from "../process-hooks.js";
-import { BoardRuntime } from "../../domain/board/runtime.js";
-import { findGitRoot } from "../../domain/repo-layout.js";
-import { decisionMessage } from "../../hooks/core/domain.js";
-import { projectTool } from "../../hooks/core/project.js";
-import { releaseOwner } from "../../domain/context/session.js";
-import { evaluateTool } from "../../hooks/core/policy.js";
+import { beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, finishTool, initializeBoard, releaseOwner, } from "../../core.js";
+import { toolCall } from "../tools.js";
 const parent = fileURLToPath(new URL("../../", import.meta.url));
 const pluginRoot = existsSync(join(parent, "package.json")) ? parent : fileURLToPath(new URL("../../../", import.meta.url));
 function log(event, error, sessionId, cwd) {
@@ -78,6 +73,9 @@ async function setup(ctx) {
         event.env.DEVLOOP_SESSION_ID = sessionId;
         event.env.PLUGIN_ROOT = pluginRoot;
     });
+    const sessionFor = (cwd, sessionId) => ({
+        cwd, sessionId, harness: "opencode", writerPid: process.pid,
+    });
     const stateFor = async (sessionID) => {
         // A plugin location can observe other locations. Resolve the session's current
         // location rather than using process.cwd or ctx.location for tool admission.
@@ -88,7 +86,7 @@ async function setup(ctx) {
             state = { cwd, roots: new Set([cwd]) };
             sessions.set(sessionID, state);
             try {
-                await initializeBoard({ cwd, session_id: sessionID }, "opencode");
+                await initializeBoard(sessionFor(cwd, sessionID));
             }
             catch (error) {
                 log("board_initialization_failed", error, sessionID, cwd);
@@ -98,7 +96,7 @@ async function setup(ctx) {
             state.cwd = cwd;
             state.roots.add(cwd);
             try {
-                await initializeBoard({ cwd, session_id: sessionID }, "opencode");
+                await initializeBoard(sessionFor(cwd, sessionID));
             }
             catch (error) {
                 log("board_initialization_failed", error, sessionID, cwd);
@@ -109,7 +107,7 @@ async function setup(ctx) {
     await ctx.session.hook("context", async (event) => {
         try {
             const state = await stateFor(event.sessionID);
-            const board = await BoardRuntime.resolve(state.cwd, event.sessionID, "opencode");
+            const board = await BoardRuntime.forSession(sessionFor(state.cwd, event.sessionID));
             if (!board)
                 return;
             const content = await board.text();
@@ -133,19 +131,10 @@ async function setup(ctx) {
             log("session_location_failed", error, event.sessionID);
             return;
         }
-        const invocation = callId(event, true);
-        const toolInput = { ...inputRecord(event.input), session_id: event.sessionID };
-        const input = { harness: "opencode", toolName: event.tool, toolInput, cwd: state.cwd };
-        const payload = { tool_name: event.tool, tool_input: toolInput, tool_use_id: invocation, cwd: state.cwd, session_id: event.sessionID };
-        try {
-            recordToolCall({ ...payload, hook_event_name: "PreToolUse" }, "opencode");
-        }
-        catch (error) {
-            log("tool_recording_failed", error, event.sessionID, state.cwd);
-        }
+        const call = toolCall(sessionFor(state.cwd, event.sessionID), event.tool, event.input, callId(event, true));
         let denial;
         try {
-            const decision = await evaluateTool(input);
+            const decision = await beginTool(call);
             if (decision.action === "deny") {
                 denial = decisionMessage(decision);
                 log("tool_denied", denial, event.sessionID);
@@ -156,7 +145,7 @@ async function setup(ctx) {
         catch (error) {
             log("admission_failed", error, event.sessionID);
         }
-        for (const target of projectTool(input).targets) {
+        for (const target of call.change.targets) {
             const directory = target.kind === "file_change" ? dirname(resolve(state.cwd, target.path)) : target.workingDirectory.path;
             if (!directory)
                 continue;
@@ -169,16 +158,11 @@ async function setup(ctx) {
                 log("checkout_tracking_failed", error, event.sessionID, directory);
             }
         }
-        try {
-            if (denial)
-                recordToolCall({ ...payload, hook_event_name: "PostToolUseFailure" }, "opencode");
-        }
-        catch (error) {
-            log("tool_recording_failed", error, event.sessionID, state.cwd);
-        }
-        // The Promise host turns this into a Tool.Error, including a CodeMode child call.
-        if (denial)
+        if (denial) {
+            finishTool(call, "failed");
+            // The Promise host turns this into a Tool.Error, including a CodeMode child call.
             throw new Error(denial);
+        }
     };
     await ctx.tool.hook("execute.before", beforeTool);
     await ctx.tool.hook("execute.after", async (event) => {
@@ -190,10 +174,8 @@ async function setup(ctx) {
             if (event.tool === "shell" && output.status === "running")
                 return;
             const failed = event.status === "error" || event.tool === "execute" && output.error === true || event.tool === "shell" && (typeof output.exit === "number" && output.exit !== 0 || output.timeout === true || typeof output.signal === "string");
-            const payload = { hook_event_name: failed ? "PostToolUseFailure" : "PostToolUse", tool_name: event.tool, tool_input: event.input, tool_use_id: callId(event), cwd: state.cwd, session_id: event.sessionID };
-            recordToolCall(payload, "opencode");
-            if (!failed)
-                afterTool(payload, "opencode");
+            const call = toolCall(sessionFor(state.cwd, event.sessionID), event.tool, event.input, callId(event));
+            finishTool(call, failed ? "failed" : "succeeded");
         }
         catch (error) {
             log("after_tool_failed", error, event.sessionID);
@@ -209,7 +191,7 @@ async function setup(ctx) {
             return;
         for (const cwd of state.roots) {
             try {
-                await endSession({ cwd, session_id: sessionId }, "opencode");
+                await endSession(sessionFor(cwd, sessionId));
             }
             catch (error) {
                 log("session_cleanup_failed", error, sessionId, cwd);

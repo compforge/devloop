@@ -76,6 +76,19 @@
           }
         ]
       }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "timeout": 10,
+            "statusMessage": "Recording failed tool activity"
+          }
+        ]
+      }
     ]
   }
 }

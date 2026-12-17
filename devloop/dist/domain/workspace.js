@@ -1,23 +1,16 @@
 import { checkoutAt } from "@compforge/repokit";
 import { existsSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { isHostHome } from "../lib/host.js";
 import { expandPath, setWorkspaces, workspaces } from "../lib/config.js";
 import { parseSubprojectsSection } from "../lib/parsers.js";
 import { discoverSubprojectNames } from "./context/workspace.js";
-function reserved(path) {
-    const root = resolve(path);
-    return [
-        process.env.CODEX_HOME ?? join(homedir(), ".codex"),
-        process.env.CLAUDE_HOME ?? join(homedir(), ".claude"),
-    ].some((candidate) => resolve(expandPath(candidate)) === root);
-}
 export function registeredWorkspaces() {
-    return workspaces().map((path) => resolve(path)).filter((path) => !reserved(path));
+    return workspaces().map((path) => resolve(path)).filter((path) => !isHostHome(path));
 }
 export function registerWorkspace(path) {
     const root = resolve(expandPath(path));
-    if (reserved(root))
+    if (isHostHome(root))
         return;
     const current = [...registeredWorkspaces()];
     if (!current.includes(root))
@@ -25,7 +18,7 @@ export function registerWorkspace(path) {
 }
 export function maybeRegisterWorkspace(path) {
     const root = resolve(path);
-    if (reserved(root) || !existsSync(root) || !statSync(root).isDirectory() || checkoutAt(root) !== undefined)
+    if (isHostHome(root) || !existsSync(root) || !statSync(root).isDirectory() || checkoutAt(root) !== undefined)
         return undefined;
     const agents = join(root, "AGENTS.md");
     if (!existsSync(agents))

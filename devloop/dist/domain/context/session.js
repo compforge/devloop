@@ -6,27 +6,6 @@ import { now } from "./base.js";
 import { appendLedger, stateDirectory, workingTreeStateDirectory } from "./store.js";
 import { ACTIVE_REPO_TTL_SECONDS } from "./base.js";
 export const OWNER_TTL_SECONDS = 1_800;
-export function identityFromEnvironment() {
-    if (process.env.DEVLOOP_HARNESS === "opencode" && process.env.DEVLOOP_SESSION_ID)
-        return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
-    if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID)
-        return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
-    const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
-    if (antigravity)
-        return { harness: "antigravity", sessionId: antigravity };
-    // TRAE CLI exports the stable thread id to model-run shells; hook processes
-    // receive the same id as payload.session_id in a normal (non-nested) session.
-    // `||` (not `??`) so an explicitly empty env value falls through.
-    const trae = process.env.TRAECLI_THREAD_ID || process.env.TRAECLI_SESSION_ID;
-    if (trae)
-        return { harness: "trae", sessionId: trae };
-    const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
-    if (codex)
-        return { harness: "codex", sessionId: codex };
-    if (process.env.CLAUDE_CODE_SESSION_ID)
-        return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
-    return { harness: "unknown", sessionId: "" };
-}
 function safeHarness(harness) { return harness.trim().toLowerCase().replace(/[^A-Za-z0-9._-]/g, "-") || "unknown"; }
 function lockFile(repo) { return join(workingTreeStateDirectory(repo), "owner.lock"); }
 function legacyLockFile(repo, harness) { return join(workingTreeStateDirectory(repo), `${safeHarness(harness)}.owner.lock`); }
@@ -53,7 +32,7 @@ function pidAlive(pid) {
 function active(owner, at) {
     return owner !== undefined && (pidAlive(owner.pid) || at - (owner.acquired_at ?? 0) < OWNER_TTL_SECONDS);
 }
-export function foreignOwner(repo, sessionId, harness = "claude", at = now()) {
+export function foreignOwner(repo, sessionId, harness, at = now()) {
     const owner = anyActiveOwner(repo, at);
     return owner && (owner.session_id !== sessionId || owner.harness !== safeHarness(harness)) ? owner : undefined;
 }
@@ -94,13 +73,7 @@ export function anyActiveOwner(repo, at = now()) {
     const [harness = "unknown", ...parts] = owner.split(":");
     return { harness, session_id: parts.join(":") || owner, branch: currentBranch(repo) ?? "", pid };
 }
-function writerPid(harness) {
-    // The Antigravity hook subprocess has no documented session-lifetime PID.
-    if (harness === "antigravity")
-        return 0;
-    return harness === "opencode" ? process.pid : process.ppid;
-}
-export function acquireOwner(repo, identity, _branch = "", at = now(), pid = writerPid(identity.harness)) {
+export function acquireOwner(repo, identity, _branch = "", at = now(), pid = identity.writerPid ?? process.ppid) {
     if (!identity.sessionId)
         return !anyActiveOwner(repo, at);
     const harness = safeHarness(identity.harness);
@@ -140,7 +113,7 @@ export function releaseOwner(repo, identity) {
 }
 export function repositoryName(repo) { return basename(repo); }
 export function sessionName(sessionId) {
-    return (sessionId ?? identityFromEnvironment().sessionId).replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
+    return sessionId.replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
 }
 function activeRepoFile(workspaceRoot, sessionId) {
     return join(stateDirectory(workspaceRoot), "active", `${sessionName(sessionId)}.json`);

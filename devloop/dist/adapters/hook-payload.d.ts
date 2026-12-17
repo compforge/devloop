@@ -3,7 +3,8 @@ export type HookHarness = "claude" | "codex" | "trae";
 export type ProcessHarness = HookHarness | "antigravity";
 export interface ProcessHookAdapter {
     readonly harness: HookHarness;
-    preTool(payload: HookPayload): Promise<Record<string, unknown>>;
+    readonly watchPaths?: boolean;
+    readonly toolFailed?: (payload: HookPayload) => boolean;
 }
 /**
  * Resolve which process-hook dialect serves this invocation.
@@ -30,5 +31,4 @@ export interface HookPayload {
     readonly model?: unknown;
     readonly [key: string]: unknown;
 }
-export declare function preToolDecision(payload: HookPayload, configured?: HookHarness): Promise<Record<string, unknown>>;
 //# sourceMappingURL=hook-payload.d.ts.map

@@ -1,9 +1,7 @@
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 import Schema from "@deepseek-ai/schemastery";
-import { BoardRuntime } from "../../domain/board/runtime.js";
-import { afterTool, endSession, initializeBoard, recordToolCall } from "../process-hooks.js";
-import { decisionMessage } from "../../hooks/core/domain.js";
-import { evaluateTool } from "../../hooks/core/policy.js";
+import { beginTool, BoardRuntime, decisionMessage, endSession, finishTool, initializeBoard } from "../../core.js";
+import { toolCall } from "../tools.js";
 export const name = "devloop";
 // The adapter only registers listeners, but those listeners belong to the agent/tool
 // runtimes. Declaring both owners keeps Cordis from activating this plugin while the
@@ -18,16 +16,18 @@ export const Config = Schema.object({
  * @spec Board context preserves downstream step admission and request-series boundaries.
  */
 export function apply(ctx, config = {}) {
-    const boardFor = (agent) => BoardRuntime.resolve(agent.session.header.cwd ?? config.cwd ?? process.cwd(), String(agent.id), "dsh");
+    const sessionFor = (agent) => ({
+        cwd: agent?.session.header.cwd ?? config.cwd ?? process.cwd(),
+        sessionId: agent ? String(agent.id) : "",
+        harness: "dsh",
+    });
+    const boardFor = (agent) => BoardRuntime.forSession(sessionFor(agent));
     const contextMessage = (content) => createUserMessage({
         content: [{ type: "text", text: content }],
         source: { kind: "plugin", plugin: name },
     });
     ctx.on("agent/created", async ({ agent, source }) => {
-        const board = (await initializeBoard({
-            cwd: agent.session.header.cwd ?? config.cwd ?? process.cwd(),
-            session_id: String(agent.id),
-        }, "dsh")).runtime ?? await boardFor(agent);
+        const board = (await initializeBoard(sessionFor(agent))).runtime ?? await boardFor(agent);
         if (!board)
             return;
         if (source === "compact")
@@ -47,22 +47,7 @@ export function apply(ctx, config = {}) {
             : downstream;
     });
     ctx.on("tools/pre-execute", async (exec, next) => {
-        const raw = exec.arguments;
-        const toolInput = raw !== null && typeof raw === "object" && !Array.isArray(raw)
-            ? { ...raw }
-            : { input: String(raw ?? "") };
-        const sessionId = exec.agent ? String(exec.agent.id) : "";
-        toolInput.session_id = sessionId;
-        recordToolCall({
-            hook_event_name: "PreToolUse", tool_name: exec.name, tool_input: toolInput,
-            cwd: exec.agent?.session.header.cwd ?? config.cwd ?? process.cwd(), session_id: sessionId,
-        }, "dsh");
-        const result = await evaluateTool({
-            harness: "dsh",
-            toolName: exec.name,
-            toolInput,
-            cwd: exec.agent?.session.header.cwd ?? config.cwd ?? process.cwd(),
-        });
+        const result = await beginTool(toolCall(sessionFor(exec.agent), exec.name, exec.arguments));
         if (result.action === "deny")
             return { kind: "deny", reason: decisionMessage(result) };
         if (result.action === "warn")
@@ -71,24 +56,11 @@ export function apply(ctx, config = {}) {
     });
     ctx.on("tools/post-execute", async (exec, result, next) => {
         const downstream = await next();
-        const payload = {
-            hook_event_name: result.isError ? "PostToolUseFailure" : "PostToolUse",
-            tool_name: exec.name,
-            tool_input: exec.arguments,
-            cwd: exec.agent?.session.header.cwd ?? config.cwd ?? process.cwd(),
-            session_id: exec.agent ? String(exec.agent.id) : "",
-        };
-        recordToolCall(payload, "dsh");
-        if (!result.isError) {
-            afterTool(payload, "dsh");
-        }
+        finishTool(toolCall(sessionFor(exec.agent), exec.name, exec.arguments), result.isError ? "failed" : "succeeded");
         return downstream;
     });
     ctx.on("agent/disposed", async ({ agent }) => {
-        await endSession({
-            cwd: agent.session.header.cwd ?? config.cwd ?? process.cwd(),
-            session_id: String(agent.id),
-        }, "dsh");
+        await endSession(sessionFor(agent));
     });
 }
 //# sourceMappingURL=index.js.map

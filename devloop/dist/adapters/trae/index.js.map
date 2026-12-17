@@ -1,1 +1,1 @@
-{"version":3,"file":"index.js","sourceRoot":"","sources":["../../../adapters/trae/index.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,eAAe,EAA6C,MAAM,oBAAoB,CAAC;AAEhG,8DAA8D;AAC9D;;;;;;;;;GASG;AACH,MAAM,UAAU,mBAAmB,CAAC,OAAoB;IACtD,OAAO,eAAe,CAAC,OAAO,EAAE,MAAM,CAAC,CAAC;AAC1C,CAAC;AAED,MAAM,CAAC,MAAM,kBAAkB,GAAuB;IACpD,OAAO,EAAE,MAAM;IACf,OAAO,EAAE,mBAAmB;CAC7B,CAAC"}
+{"version":3,"file":"index.js","sourceRoot":"","sources":["../../../adapters/trae/index.ts"],"names":[],"mappings":"AAEA;;;GAGG;AACH,MAAM,CAAC,MAAM,kBAAkB,GAAuB,EAAE,OAAO,EAAE,MAAM,EAAE,CAAC"}

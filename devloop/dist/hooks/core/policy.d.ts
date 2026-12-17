@@ -1,6 +1,5 @@
-import { type Decision } from "./domain.js";
-import { type HarnessToolInput } from "./project.js";
-/** One harness-neutral entrypoint for every pre-tool adapter. */
-export declare function evaluateTool(input: HarnessToolInput): Promise<Decision>;
-export declare function deniedReason(input: HarnessToolInput): Promise<string | undefined>;
+import type { Change, Decision } from "./domain.js";
+import type { SessionIdentity } from "../../domain/context/session.js";
+/** Evaluate normalized changes independently of host event and tool schemas. */
+export declare function evaluateChange(change: Change, identity: SessionIdentity): Promise<Decision>;
 //# sourceMappingURL=policy.d.ts.map

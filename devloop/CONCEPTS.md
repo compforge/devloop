@@ -68,7 +68,7 @@ devloop 循环（`enter → 提需求 → 开发 → commit/PR → 人工 merge 
 session-scoped 运行状态的统一生命周期约定：**activity 时创建 → SessionEnd / agent disposed 释放 → pid / TTL 兜底过期**；落盘一文件一 owner（owner = session）。实现统一在 `domain/context/session.ts`，三个 Harness 共用。当前两个实例：
 
 - **checkout 占有**：RepoKit 每 checkout 的 writer claim（上节）。
-- **repo 绑定**：`<workspace_root>/.devloop/active/<session_id>.json`——"该 session 最近在干哪个仓"，喂脚本兜底解析与 workspace 根的 Board turn view。hook 使用 payload 身份，脚本由 `SessionIdentity` 从 `CLAUDE_CODE_SESSION_ID` / `CODEX_THREAD_ID` 识别当前 harness 与 session。**绝不读别的 session 的绑定当答案**：无绑定即拒绝兜底、要求显式 `--repo`，他人绑定仅在报错里作候选提示——拿不准时最多麻烦一次，绝不静默走错仓。
+- **repo 绑定**：`<workspace_root>/.devloop/active/<session_id>.json`——"该 session 最近在干哪个仓"，喂脚本兜底解析与 workspace 根的 Board turn view。hook 使用 payload 身份，脚本通过 [shell adapter](scripts/host.py) 解析同一对 harness 与 session ID。**绝不读别的 session 的绑定当答案**：无绑定即拒绝兜底、要求显式 `--repo`，他人绑定仅在报错里作候选提示——拿不准时最多麻烦一次，绝不静默走错仓。
 
 ## 验证状态
 

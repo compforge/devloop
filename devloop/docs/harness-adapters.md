@@ -2,22 +2,29 @@
 
 devloop 的共享运行时使用 TypeScript。Claude Code、Codex、TRAE CLI、DeepSeek Harness、OpenCode V2 与 Antigravity CLI 只在事件输入和输出协议上分化，领域模型与规则不随 CLI 复制。
 
-```text
-Claude/Codex hook payload ─┐
-                           ├─ adapter ─> HarnessToolInput ─> projectTool ─> Change
-DSH Cordis ToolExecution ──┘                                      │
-                                                                  v
-Board / state store <──────────────────────────────────── PolicyContext
-                                                                  │
-                                                                  v
-                                           Decision ─> harness-specific output
-```
+## Core 与操作入口
+
+Plugin adapter 注册宿主操作，把本次调用转换为 core 的概念，再将决策或上下文返回给宿主。
+各宿主通过 [core.ts](../core.ts) 调用同一套 API，npm 使用 `@compforge/devloop/core`。
+
+| 操作 | Plugin adapter 提供 | Core API 与行为 |
+|---|---|---|
+| 打开会话 | `CodingSession` 中的身份、位置和 writer PID 语义 | `initializeBoard` 刷新工作区并返回 Board 和可观察路径 |
+| 读取上下文 | 宿主保存历史的方式、当前目录和触发时机 | `BoardRuntime.forSession(session)` 按显式身份定位 Board，`text()` 读取完整视图，`deliverPrompt()` 投递增量，`afterCompact()` 恢复上下文 |
+| 工具准入 | 原生工具名与参数转换成 `ToolCall`，包含会话身份、调用 ID 和 `Change` | `beginTool` 记录开始，调用 `evaluateChange` 得到 `Decision` |
+| 工具结束 | 解析宿主返回值或失败事件，仍在后台运行的调用仅保留开始记录 | `finishTool` 记录成功或失败，成功后刷新相关 checkout 状态 |
+| 释放资源 | 区分空闲与会话关闭 | `releaseSessionOwners` 释放 writer，`endSession` 还会清理 Board 和活动仓库绑定 |
+
+一次工具操作只在入口解释宿主字段。以 shell 为例，adapter 确定命令与有效执行目录，
+core 的 `commandTargets` 解析 `cd`、`git -C` 等作用域并生成目标。新宿主也可以直接提交
+类型化目标。准入、记账和 checkout 跟踪共用同一个 `Change`。进程 hook 的前后回调各自从输入重建调用。
+包根的 `BoardRuntime.resolve` 保留旧版 shell 身份回退，core 不从环境推断会话。包根保留 `projectTool`、`evaluateTool`、`deniedReason` 供已有调用方使用。
 
 ## 稳定边界
 
 - `domain/`：Workspace、Repo、Component、Board、session/state 与 forge 中立模型。
-- `hooks/core/`、`hooks/rules/`：工具投影、策略上下文、规则评估和 Decision。
-- `adapters/<cli>/`：各 CLI 的协议接入；共享 lifecycle 与 payload 契约保留在 `adapters/process-hooks.ts`、`adapters/hook-payload.ts`。构建产物 `dist/adapters/` 镜像源码目录，不手工维护。
+- `hooks/core/`、`hooks/rules/`：命令与补丁解析、策略上下文、规则评估、工具和会话生命周期。
+- `adapters/<cli>/`：各 CLI 的操作入口。`adapters/tools.ts` 负责工具字段转换，`adapters/process-hooks.ts`、`adapters/hook-payload.ts` 处理共享进程协议。构建产物 `dist/adapters/` 镜像源码目录，不手工维护。
 - `adapters/claude/index.ts`、`adapters/codex/index.ts`、`adapters/trae/index.ts`：stdin/stdout hook dialect。TRAE 复用 Claude 风格的 payload/输出协议，只保留独立 harness 身份。
 - `hooks/hooks.codex.json`：Codex 与 TRAE 共用的进程 hook manifest。TRAE 固定优先发现 `.codex-plugin/plugin.json`（0.222 实测 `.trae-plugin/`、`.claude-plugin/` 不优先），并在执行前把命令里的 `__PLUGIN_DIR__` 替换为绝对 hooks 目录；命令把它作为 `DEVLOOP_HOOKS_DIR` 传入，`resolveProcessHarness()` 据此把「codex manifest + 绝对路径」识别为 `trae`。Codex 不替换该 token，仍按 codex 运行。
 - `adapters/dsh/index.ts`：原生 Cordis plugin，导出 `name`、`inject`、`Config`、`apply`，直接监听 DSH lifecycle/tool events。
@@ -28,12 +35,12 @@ Claude/Codex 作为已安装 CLI plugin 时，使用官方 manifest 与 command 
 
 ## 事件映射
 
-| Shared behavior | Claude Code / Codex | DSH Cordis |
+| Shared behavior | Claude Code / Codex / TRAE CLI | DSH Cordis |
 |---|---|---|
 | Session Board seed | `SessionStart` | `agent/created` |
 | Turn Board delivery | `UserPromptSubmit` | `agent/pre-step` |
 | Tool admission | `PreToolUse` | `tools/pre-execute` |
-| Git/session activity | `PostToolUse` | shared tool projection; lifecycle extension |
+| Git/session activity | `PostToolUse`，Claude 与 TRAE 另有 `PostToolUseFailure` | `tools/post-execute` |
 | Compact replay | `PostCompact` / compact start | `agent/created` with `compact` |
 | Session cleanup | `SessionEnd` | `agent/disposed` |
 
@@ -98,23 +105,23 @@ TRAE CLI（`traecli` / `traex`，实测 0.222.0）通过 `.agents/plugins/market
   所在目录的绝对路径（Codex 不替换）。`hooks.codex.json` 在每条命令前置
   `DEVLOOP_HOOKS_DIR="__PLUGIN_DIR__"`，`resolveProcessHarness()` 据此把
   「`DEVLOOP_HARNESS=codex` + 绝对 `DEVLOOP_HOOKS_DIR`」改判为 `trae`；Codex 得到字面 token，
-  仍走 codex adapter。显式 `DEVLOOP_HARNESS`（claude / antigravity / dsh / opencode）优先。
+  仍走 codex adapter。其他进程入口显式传入的 `DEVLOOP_HARNESS`（claude / antigravity / trae）优先。
 - **协议形状**：stdin 是 Claude Code 风格 JSON（`session_id` / `cwd` / `hook_event_name` /
   `tool_name` / `tool_input`），拒绝输出同样用
   `hookSpecificOutput.permissionDecision=deny` + `permissionDecisionReason`；Shell 工具名
   `Bash`（`tool_input.command`），文件补丁匹配 `apply_patch`（兼容 `Edit` / `Write`）。
-  事件覆盖 `SessionStart`（matcher 仅 `startup|resume|clear`，compact 走独立 `PostCompact`）、
+  事件覆盖 `SessionStart`（共享 matcher 为 `startup|resume|clear|compact`，另注册 `PostCompact`）、
   `UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`SessionEnd`。
 - **会话身份**：hook 进程以 payload `session_id` 为权威身份并打 `trae` 标签；模型执行的 Bash
   环境另导出 `TRAECLI_THREAD_ID`（兼容 `TRAECLI_SESSION_ID`），Python workflow 的
-  `SessionIdentity.from_env()` 读它，保证 TS hook 与 skill 脚本写出同一个 `trae:<thread>` owner。
+  `scripts/host.py` 中的 `current_identity()` 读它，保证 TS hook 与 skill 脚本写出同一个 `trae:<thread>` owner。
   干净启动的 hook 子进程**不保证**自带 `TRAECLI_THREAD_ID`（在 TRAE shell 内嵌套 `traecli exec`
   时还会继承外层线程，而 payload 是新 exec 线程），所以 hook 身份绝不从该环境变量反推。
 - **信任与验收**：插件启用后仍需在 `/hooks` 审查并 trust（自动化可用
   `traecli exec --dangerously-bypass-hook-trust`，仅限已审计来源）。真机验收至少覆盖
   `/hooks` 中 hook 已信任、SessionStart Board 注入、保护分支 PreToolUse deny、
   `TRAECLI_THREAD_ID` 下 Python 脚本 repo 解析与 owner 一致、`PostToolUseFailure` 记账。
-- 回归用例：`tests/trae.spec.ts`（resolver 判定、manifest marker 契约、打包产物端到端 deny）、
+- 回归用例：`tests/trae.spec.ts`（宿主判定、共享 manifest 的实际命令、失败记账和保护分支拒绝）、
   `tests/session.spec.ts`（TRAE 环境身份与原生失败事件）、
   `scripts/tests/test_session.py`（Python `trae` 身份）。
 
@@ -155,7 +162,7 @@ Regression cases live in `tests/opencode.spec.ts`; live host checks must additio
 Promise/Effect bridge, native tool denial, CodeMode child calls, and model-visible context.
 
 Run `make test-opencode` for the opt-in installed-host integration test. Override
-`DEVLOOP_OPENCODE_BIN` when the executable is not on PATH. The fixture uses isolated config/state,
+`DEVLOOP_OPENCODE_BIN` when the executable is not on PATH. The native `fs-ext` dependency must match the ABI of the installed OpenCode runtime. Use a separate installation for this check when Node and OpenCode require different ABIs. The fixture uses isolated config/state,
 a local scripted HTTP model (no provider credentials or paid model calls), native CodeMode child
 tools, and the real Python launcher. Its temporary evidence directory contains `summary.json`
 and the native server log; ordinary `make test` does not require an installed OpenCode CLI.

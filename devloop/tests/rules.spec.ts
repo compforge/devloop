@@ -8,7 +8,7 @@ describe("policy rules", () => {
     const rule = RULES.find((candidate) => candidate.name === "layer-deps")!;
     const target: FileChangeTarget = {
       kind: "file_change", path: "/repo/dao/user.ts", mode: "write",
-      toolInput: { content: 'import { User } from "../service/user.js";\nexport const value = User;' },
+      content: 'import { User } from "../service/user.js";\nexport const value = User;',
     };
     const context = {
       architecture: { enabled: true, layers: { "/service/": "service", "/dao/": "dao" }, order: ["service", "dao"] },

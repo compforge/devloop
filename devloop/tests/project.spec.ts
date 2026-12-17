@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectTool } from "../hooks/core/project.js";
+import { projectTool } from "../adapters/tools.js";
 
 describe("projectTool", () => {
   it("projects commands with scoped cd and git -C", () => {
@@ -32,6 +32,20 @@ describe("projectTool", () => {
       harness: "dsh", toolName: "str_replace_editor", cwd: "/workspace",
       toolInput: { command: "str_replace", path: "/workspace/a.ts" },
     }).targets[0]).toMatchObject({ kind: "file_change", path: "/workspace/a.ts", mode: "edit" });
+  });
+
+  it("translates native edits into the same typed changes", () => {
+    const before = "import old";
+    const after = "import updated";
+    const inputs = [
+      { harness: "claude", toolName: "MultiEdit", toolInput: { file_path: "a.ts", edits: [{ old_string: before, new_string: after }] } },
+      { harness: "dsh", toolName: "str_replace_editor", toolInput: { path: "a.ts", old_str: before, new_str: after } },
+    ];
+    for (const input of inputs) {
+      expect(projectTool({ ...input, cwd: "/workspace" }).targets).toEqual([
+        { kind: "file_change", path: "a.ts", mode: "edit", edits: [{ before, after, all: false }] },
+      ]);
+    }
   });
 
   it("unwraps shell launchers before applying command policy", () => {

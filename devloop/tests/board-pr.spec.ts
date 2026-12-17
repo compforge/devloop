@@ -26,7 +26,7 @@ it("cancels a stalled native PR query without losing the rest of the prompt", as
   const context = new PullRequestContext(reader, { checkout: root, source: repository, targets: [repository], home: join(root, "state"), connection: "test" });
   const query = vi.spyOn(context, "getCheckout"), close = vi.spyOn(context, "close");
   vi.mocked(prContextForRepo).mockResolvedValue(context);
-  const output = JSON.stringify(await userPromptOutput({ cwd: root, session_id: "slow-forge" }));
+  const output = JSON.stringify(await userPromptOutput({ cwd: root, harness: "claude", sessionId: "slow-forge" }));
   expect(query.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
   expect(output).toContain("PR status unavailable");
   expect(output).toContain("[Current repo:");
@@ -35,7 +35,7 @@ it("cancels a stalled native PR query without losing the rest of the prompt", as
 
 it("shows missing credentials as unavailable while delivering other context", async () => {
   vi.mocked(prContextForRepo).mockRejectedValue(new Error("PR query unavailable: no credential"));
-  const output = JSON.stringify(await userPromptOutput({ cwd: root, session_id: "no-credential" }));
+  const output = JSON.stringify(await userPromptOutput({ cwd: root, harness: "claude", sessionId: "no-credential" }));
   expect(output).toContain("no credential");
   expect(output).toContain("[Current repo:");
 });

@@ -1,9 +1,12 @@
 import { findGitRoot } from "../repo-layout.js";
 import { findContainingWorkspace } from "../workspace.js";
-import { loadActiveRepo, loadActiveRepoLenient, recordSessionEvent, identityFromEnvironment } from "../context/session.js";
+import { loadActiveRepo, loadActiveRepoLenient, recordSessionEvent } from "../context/session.js";
 import { WorkspaceContext } from "../context/workspace.js";
 import { projectNotes } from "./projection.js";
 import { BoardStore } from "./store.js";
+export function boardSession({ harness, sessionId }) {
+    return { harness, sessionId: sessionId || "anon" };
+}
 /** Harness facade: producers select relevant IDs; the Board only merges and consumes notes. */
 export class BoardRuntime {
     root;
@@ -20,7 +23,9 @@ export class BoardRuntime {
         this.staleHours = staleHours;
         this.store = new BoardStore(session);
     }
-    static async resolve(cwd, sessionId, harness = "claude") {
+    static async forSession(input) {
+        const { cwd } = input;
+        const session = boardSession(input);
         let workspaceRoot = findContainingWorkspace(cwd);
         let repo = findGitRoot(cwd);
         let staleHours;
@@ -28,15 +33,15 @@ export class BoardRuntime {
             workspaceRoot = findContainingWorkspace(repo);
         const workspace = workspaceRoot ? WorkspaceContext.load(workspaceRoot) : undefined;
         if (!repo && workspaceRoot) {
-            repo = loadActiveRepo(workspaceRoot, sessionId);
+            repo = loadActiveRepo(workspaceRoot, session.sessionId);
             if (!repo) {
-                const lenient = loadActiveRepoLenient(workspaceRoot, sessionId);
+                const lenient = loadActiveRepoLenient(workspaceRoot, session.sessionId);
                 repo = lenient?.repo;
                 staleHours = lenient ? lenient.age / 3_600 : undefined;
             }
         }
         const root = workspaceRoot ?? repo;
-        return root ? new BoardRuntime(root, { harness, sessionId: sessionId || identityFromEnvironment().sessionId || "anon" }, workspace, repo, staleHours) : undefined;
+        return root ? new this(root, session, workspace, repo, staleHours) : undefined;
     }
     async read(mode, trigger) {
         // Project under the same lock as the update: concurrent hooks cannot commit older observations last.

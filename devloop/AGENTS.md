@@ -20,7 +20,7 @@ AI 通过 skill 消费 repocli 的命令结果（outcome、diagnostics、data �
 
 **Workspace 是运行上下文，不是 PR/MR 的归属边界**：它可以聚合多个 repo，为项目知识和多 session 协作提供共同根；单仓库模式同样完整支持。跨 repo Requirement 与长期编排由 Baton/reqloop 拥有，devloop 不维护需求状态机。
 
-**目录按 owner 表达这个模型**：TypeScript `domain/` 承载 Workspace / Repo / Component、Board、branch/PR 状态与合法变化；`lib/` 提供 Git、forge、config、parser 等技术能力；`adapters/` 与 `hooks/` 只翻译各 Harness 的事件和输出。skill 调用的 Git/review workflow 保留在 `scripts/` 的 Python 子树中，其辅助 `domain` 也是 script-private，不得被 Harness runtime 依赖或复制 TypeScript Board/policy 语义。
+**目录按 owner 表达这个模型**：TypeScript `domain/` 承载 Workspace / Repo / Component、Board、branch/PR 状态与合法变化；`lib/` 提供 Git、forge、config、parser 等技术能力；`core.ts` 公开会话、Board、工具调用与策略 API；`adapters/` 注册各宿主操作入口并调用 core。skill 调用的 Git/review workflow 保留在 `scripts/` 的 Python 子树中，其辅助 `domain` 也是 script-private，不得被 Harness runtime 依赖或复制 TypeScript Board/policy 语义。
 
 AGENTS.md 是项目边界与 References 的**文字知识源**；`.devloop/*.json` 是由 hooks、scripts 从 git、forge、验证命令和文字源派生的**结构化运行态**。Board 在两者之上组织当前 session 相关的紧凑视图并投递给 prompt。三者共同服务于同一个目标：让 LLM 对 workspace/repo 的作用可控、可观测、可验证。一轮循环的端到端时序见 [`docs/loop.md`](./docs/loop.md)。
 
@@ -45,14 +45,16 @@ devloop/
 ├── .claude-plugin/plugin.json     # Claude manifest（靠目录约定自动发现）
 ├── .codex-plugin/plugin.json      # Codex/TRAE 共用 manifest（显式选择 codex hooks）
 ├── cordis.patch.yml               # DSH bundle layer：挂载 adapter + 暴露 skills
-├── index.ts                        # npm 公共 API
+├── index.ts                        # npm 公共 API 与旧工具调用入口
+├── core.ts                         # @compforge/devloop/core，宿主无关的概念与操作 API
 ├── adapters/                       # Harness 薄适配层
 │   ├── claude/index.ts             #   Claude stdin/stdout hook dialect
 │   ├── codex/index.ts              #   Codex stdin/stdout hook dialect
 │   ├── trae/index.ts               #   TRAE CLI dialect（Claude 风格协议 + trae 身份）
 │   ├── opencode/index.ts           #   OpenCode V2 hooks、skills 与调用级身份桥接
 │   ├── dsh/index.ts                #   原生 Cordis plugin（ctx.on）
-│   ├── process-hooks.ts           #   共享 lifecycle translation
+│   ├── tools.ts                   #   原生工具名和参数 → Change / ToolCall
+│   ├── process-hooks.ts           #   共享进程 hook 协议 → core API
 │   └── hook-payload.ts            #   共享进程 hook payload 与输出契约
 ├── domain/                         # TypeScript 领域 owner
 │   ├── repo.ts                    #   ★Repository 名称匹配
@@ -68,11 +70,12 @@ devloop/
 │   ├── hooks.json                 # Claude 事件注册
 │   ├── hooks.codex.json           # Codex/TRAE 事件注册（含 SessionEnd + PostToolUse 刷新）
 │   ├── runtime.ts                 # Claude/Codex/TRAE stdin/stdout executable（按 resolveProcessHarness 选 adapter）
-│   ├── core/                      # Change→Target→Rule→Decision + 各宿主统一投影
+│   ├── core/                      # runtime.ts 承接会话与工具操作，policy.ts 执行规则
 │   ├── rules/index.ts             # 保护分支、owner、layer 等规则
 │   └── friction.ts                # guard deny → friction ledger adapter
 ├── scripts/                        # skill-owned Python workflow，不进入 Harness runtime
 │   ├── python / _python.py[.lock]  #   uv 锁定的 Python 3.11+ 脚本环境入口
+│   ├── host.py                     #   skill shell 会话身份与 writer PID
 │   ├── *.py                        #   git / review CLI 入口
 │   ├── domain/             #   workflow-private 策略与依赖准备编排
 │   └── tests/                      #   Python workflow 回归测试
@@ -86,7 +89,7 @@ devloop/
 ## 关键约定
 
 1. **领域归属沿 `PR/MR → Repo → Component`**：PR/MR 与 branch 生命周期归 Repo，验证范围与验证结果归 Component；Component 粒度确定执行目录与 Makefile，不等于组件全量：组件内的检查范围按 RepoKit 文件列表和项目 `LINT_FILES` / `TEST_FILES` 契约选择，局部通过不授予全量标记；Workspace 只聚合上下文。不得重新引入“一个 repo 只有一个代码目录”的假设，具体选择与身份语义见 [`CONCEPTS.md`](./CONCEPTS.md)。 Component 目录、language、tools 与 depot 由 RepoKit 提供：TypeScript runtime 直接调用 `@compforge/repokit` 的 `inspect` / `owner`，Python workflow 调用 `compforge-repokit` 的对应 API；RepoKit Go/CLI 负责验证基线、Makefile 检查范围、执行与复用；devloop 负责依赖准备时机（在使用目标 Component 前按需准备其 Depot）；skill 指导 AI 验证并判断结果，两套 runtime 不维护独立 manifest 扫描器。
-2. **Harness runtime 只走 TypeScript**：`adapters/hooks → domain/lib`；`domain/` 持有共享事实和合法变化，`lib/` 提供 Git、forge、配置等技术能力。`scripts/` 的 Python workflow 是 skill-owned 的独立执行面，不得成为 Harness adapter 同步决策的依赖。adapter 只维护会话上下文、Board 与执行策略，不启动仓库清理任务。
+2. **依赖方向为 `adapters → core → domain/lib`**。Plugin adapter 提供操作入口，负责注册、身份与协议转换。Core 按 `CodingSession`、`ToolCall`、`Change` 和 `Decision` 执行业务规则，宿主名仅作为身份与记录字段。新增 CLI 的既有能力应通过 `core.ts` 接入。Harness runtime 只走 TypeScript，skill 的 Python workflow 通过 `scripts/host.py` 识别 shell 会话。
 3. **状态源提供事实，Board 决定组织和投递，guard 读取 live truth**：AGENTS.md 是文字知识源，`.devloop/` 是结构化运行态；Repo、Branch、WorkingTree 与 Session 状态按归属和写入者隔离，验证执行与历史归 RepoKit，devloop 不保存或读取旧验证戳。Board 按 Harness/session 保存派生的 Note 文本快照与待消费更新，不作为业务事实源，也不参与硬门禁判定。详见 [`docs/board.md`](./docs/board.md) 与 [`CONCEPTS.md`](./CONCEPTS.md)。
 4. **生命周期动作走唯一入口，合法例外才软提示**：新工作在编辑前走 `branch.py create`，`domain.branch` 保留 owner/基线策略，创建与携带改动调用 `repocli git branch create`；commit/push 走 `commit_flow`/smart 脚本，普通分支发布调用 `repocli git push` 并核验冻结 commit；rebase 的开发策略由 `rebase.py` 检查，Git 恢复与发布调用 `repocli git rebase`；PR 操作由 skill 指导 AI 直接执行 repocli；checkout 的任务名称、branch 与基线由 `checkout.py` / `domain.worktree` 决定，目标路径由 RepoKit 解析，创建/复用及登记调用 `repocli worktree ensure`；PR 写操作由 AI 直接执行原生 `repocli pr`；全局 `clean` 和单 clone `worktree clean` 的资源维护规则、登记、数量配置和删除动作归 RepoKit，devloop 不传清理回调、不执行删除策略。保护分支、失活分支、guest session 等无合法编辑路径的情况硬拦截，有合法例外的 in-flight PR/MR 只注入提示。具体流程见 [`docs/loop.md`](./docs/loop.md) 与 [`docs/lifecycle-hooks.md`](./docs/lifecycle-hooks.md)。
 5. **devloop 产出开发事实，不拥有长期业务 loop 或会话唤醒**：RepoKit 拥有仓库资源维护；devloop 不提供定期扫描、清理 task 或 runner。跨系统持久观察、调度和后续工作仍归 Baton/reqloop；不要在 Plugin 内重建通知 transport、waiter 或 re-arm 流程。

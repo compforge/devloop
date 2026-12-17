@@ -167,24 +167,14 @@ function stringArray(value: unknown): readonly string[] {
 }
 
 function resultingText(target: FileChangeTarget): string | undefined {
-  const input = target.toolInput;
-  if (!input) return undefined;
-  if (typeof input.content === "string") return input.content;
-  if (typeof input.file_text === "string") return input.file_text;
+  if (target.content !== undefined) return target.content;
+  if (!target.edits) return undefined;
   let current: string;
   try { current = readFileSync(target.path, "utf8"); } catch { current = ""; }
-  if (Array.isArray(input.edits)) {
-    for (const raw of input.edits) {
-      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
-      const edit = raw as Record<string, unknown>;
-      if (typeof edit.old_string === "string") current = current.replace(edit.old_string, typeof edit.new_string === "string" ? edit.new_string : "");
-    }
-    return current;
+  for (const edit of target.edits) {
+    current = edit.all ? current.split(edit.before).join(edit.after) : current.replace(edit.before, edit.after);
   }
-  const oldText = typeof input.old_string === "string" ? input.old_string : typeof input.old_str === "string" ? input.old_str : undefined;
-  const newText = typeof input.new_string === "string" ? input.new_string : typeof input.new_str === "string" ? input.new_str : "";
-  if (oldText === undefined) return current;
-  return input.replace_all === true ? current.split(oldText).join(newText) : current.replace(oldText, newText);
+  return current;
 }
 
 function layerOf(value: string, layers: JsonObject): string | undefined {

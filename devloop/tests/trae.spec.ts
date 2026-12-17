@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,45 +48,36 @@ describe("TRAE process-hook harness resolution", () => {
   });
 });
 
-// TRAE installs the same committed bundle as every Git marketplace host; exercise
-// the exact environment its substituted command produces.
-describe("TRAE standalone hook bundle", () => {
-  it("routes Claude-shaped TRAE payloads through the shared guard", () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "devloop-trae-bundle-")));
+describe("shared marketplace hook bundle", () => {
+  const manifest = JSON.parse(readFileSync(join(plugin, "hooks", "hooks.codex.json"), "utf8"));
+  it.each(["trae", "codex"])("records %s failures through the registered commands", (harness) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "devloop-hook-events-")));
     roots.push(root);
-    const entry = join(root, "runtime.mjs");
-    writeFileSync(entry, readFileSync(join(plugin, "dist", "hooks", "runtime.js")));
     execFileSync("git", ["init", "-q", "-b", "main", root]);
-    writeFileSync(join(root, "go.mod"), "module example.com/service\n");
-
-    const run = (command: string) => {
-      const result = spawnSync(process.execPath, [entry], {
-        cwd: root,
-        encoding: "utf8",
-        timeout: 10_000,
-        env: {
-          ...process.env,
-          NODE_PATH: "",
-          // This is what hooks.codex.json looks like after TRAE substitution.
-          DEVLOOP_HARNESS: "codex",
-          DEVLOOP_HOOKS_DIR: join(plugin, "hooks"),
-          DEVLOOP_REPOCLI: join(root, "missing-repocli"),
-          PLUGIN_ROOT: plugin,
-        },
+    const run = (event: string, command: string, response?: string) => {
+      const registered: string = manifest.hooks[event][0].hooks[0].command;
+      const hook = harness === "trae" ? registered.replaceAll("__PLUGIN_DIR__", join(plugin, "hooks")) : registered;
+      const result = spawnSync(hook, {
+        shell: true, cwd: root, encoding: "utf8", timeout: 10_000,
+        env: { ...process.env, CLAUDE_PLUGIN_ROOT: plugin, TRAECLI_THREAD_ID: "outer-session" },
         input: JSON.stringify({
-          hook_event_name: "PreToolUse",
-          tool_name: "Bash",
-          cwd: root,
-          session_id: "trae-bundle-session",
-          tool_input: { command },
+          hook_event_name: event, tool_name: "Bash", cwd: root, session_id: "inner-session",
+          tool_input: { command, workdir: root }, tool_use_id: command, tool_response: response,
         }),
       });
       expect(result.status, result.stderr).toBe(0);
       return JSON.parse(result.stdout);
     };
-
-    expect(run("git commit -m test")).toMatchObject({
+    run("PreToolUse", "false");
+    if (harness === "trae") run("PostToolUseFailure", "false");
+    else run("PostToolUse", "false", "Exit code: 1\nOutput:\n");
+    const ledger = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8");
+    expect(ledger.trim().split("\n").map(line => JSON.parse(line))).toMatchObject([
+      { harness, session_id: "inner-session", phase: "started" },
+      { harness, session_id: "inner-session", phase: "finished", outcome: "failed" },
+    ]);
+    expect(run("PreToolUse", "git commit -m test")).toMatchObject({
       hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: expect.stringContaining("protected branch") },
     });
-  });
+  }, 15_000);
 });

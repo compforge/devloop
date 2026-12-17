@@ -1,5 +1,3 @@
-import { deniedReason } from "../hooks/core/policy.js";
-
 export type HookHarness = "claude" | "codex" | "trae";
 
 /** Process-hook entrypoints additionally serve the Antigravity dialect runner. */
@@ -7,7 +5,8 @@ export type ProcessHarness = HookHarness | "antigravity";
 
 export interface ProcessHookAdapter {
   readonly harness: HookHarness;
-  preTool(payload: HookPayload): Promise<Record<string, unknown>>;
+  readonly watchPaths?: boolean;
+  readonly toolFailed?: (payload: HookPayload) => boolean;
 }
 
 // +spec=Codex 与 TRAE 共用 codex hook manifest；仅当 __PLUGIN_DIR__ 被宿主替换为绝对路径时判定为 trae，字面 token 保持 codex
@@ -50,28 +49,4 @@ export interface HookPayload {
   readonly session_id?: unknown;
   readonly model?: unknown;
   readonly [key: string]: unknown;
-}
-
-export async function preToolDecision(payload: HookPayload, configured?: HookHarness): Promise<Record<string, unknown>> {
-  const harness = configured ?? "claude";
-  const rawInput = payload.tool_input;
-  const toolInput: Record<string, unknown> = rawInput !== null && typeof rawInput === "object" && !Array.isArray(rawInput)
-    ? { ...rawInput as Record<string, unknown> }
-    : { input: String(rawInput ?? "") };
-  if (typeof payload.session_id === "string") toolInput.session_id = payload.session_id;
-  const reason = await deniedReason({
-    harness,
-    toolName: typeof payload.tool_name === "string" ? payload.tool_name : "",
-    toolInput,
-    cwd: typeof payload.cwd === "string" ? payload.cwd : process.cwd(),
-  });
-  if (!reason) return {};
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: reason,
-    },
-    systemMessage: reason,
-  };
 }

@@ -1,14 +1,5 @@
 import { basename, isAbsolute, resolve } from "node:path";
-import type { Change, CommandTarget, FileChangeTarget, Target, WorkingDirectory } from "./domain.js";
-
-export interface HarnessToolInput {
-  readonly toolName: string;
-  readonly toolInput: Record<string, unknown>;
-  readonly cwd: string;
-  readonly harness: "claude" | "codex" | "trae" | "dsh" | "opencode" | "antigravity";
-}
-
-const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor", "apply_patch"]);
+import type { CommandTarget, FileChangeTarget, Target, WorkingDirectory } from "./domain.js";
 
 function splitShell(command: string): readonly string[] {
   const parts: string[] = [];
@@ -76,7 +67,7 @@ function commandTarget(words: readonly string[], base: WorkingDirectory): Comman
   return { kind: "command", argv, workingDirectory, environment, ...(subcommand ? { subcommand } : {}), args, ...(dashC ? { dashC } : {}) };
 }
 
-function commandTargets(command: string, base: WorkingDirectory): readonly Target[] {
+export function commandTargets(command: string, base: WorkingDirectory): readonly Target[] {
   const targets: Target[] = [];
   let current = base;
   for (const part of splitShell(command)) {
@@ -171,28 +162,4 @@ export function patchFileChanges(value: unknown): readonly FileChangeTarget[] {
     }
     return [];
   });
-}
-
-/** Map each harness payload into the same policy Change. */
-export function projectTool(input: HarnessToolInput): Change {
-  const { toolName, toolInput, cwd } = input;
-  if (toolName === "Bash" || toolName === "bash" || toolName === "shell" || toolName === "exec_command") {
-    const command = typeof toolInput.command === "string" ? toolInput.command : typeof toolInput.cmd === "string" ? toolInput.cmd : "";
-    const configured = typeof toolInput.workdir === "string" && toolInput.workdir.trim() ? toolInput.workdir : undefined;
-    const path = configured ? (isAbsolute(configured) ? configured : resolve(cwd, configured)) : input.harness === "codex" && toolName === "Bash" ? undefined : cwd;
-    return { targets: commandTargets(command, { ...(path ? { path } : {}), source: configured ? "tool workdir" : "hook cwd" }), cwd, tool: toolName, command };
-  }
-  if (toolName === "apply_patch" || input.harness === "opencode" && toolName === "patch") {
-    const patch = toolInput.patchText ?? toolInput.patch ?? toolInput.input ?? toolInput.command;
-    return { targets: patchFileChanges(patch), cwd, tool: toolName, command: "" };
-  }
-  if (FILE_TOOLS.has(toolName)) {
-    if (toolName === "str_replace_editor" && toolInput.command === "view") return { targets: [], cwd, tool: toolName, command: "" };
-    const path = typeof toolInput.file_path === "string" ? toolInput.file_path
-      : typeof toolInput.notebook_path === "string" ? toolInput.notebook_path
-      : typeof toolInput.path === "string" ? toolInput.path : "";
-    const writing = toolName === "Write" || toolName === "write" || toolName === "str_replace_editor" && toolInput.command === "create";
-    return { targets: path ? [{ kind: "file_change", path, mode: writing ? "write" : "edit", toolInput }] : [], cwd, tool: toolName, command: "" };
-  }
-  return { targets: [], cwd, tool: toolName, command: "" };
 }

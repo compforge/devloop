@@ -4,7 +4,7 @@
 
 **A controlled PR/MR development lifecycle for AI coding agents.**
 
-This repository is a cross-CLI plugin marketplace. Its flagship plugin, `devloop`, helps Claude Code, Codex, DeepSeek Harness, OpenCode V2, and Antigravity CLI complete branch-based development without losing control of repository state, validation, Git mutations, or concurrent sessions.
+This repository is a cross-CLI plugin marketplace. Its flagship plugin, `devloop`, helps Claude Code, Codex, TRAE CLI, DeepSeek Harness, OpenCode V2, and Antigravity CLI complete branch-based development without losing control of repository state, validation, Git mutations, or concurrent sessions.
 
 The marketplace also distributes `code-taste`, a skill-only plugin for architecture, boundaries,
 naming, maintainability, documentation, and code review, plus `quality`, a skill-only plugin for
@@ -62,6 +62,17 @@ codex plugin add devloop@devloop
 ```
 
 If Codex asks for hook review, open `/hooks` and trust the devloop hooks.
+
+### TRAE CLI
+
+TRAE CLI ships the same marketplace and plugin layout as Codex (`.agents/plugins/marketplace.json` plus `.codex-plugin/plugin.json`):
+
+```console
+traecli plugin marketplace add https://github.com/compforge/devloop.git
+traecli plugin install devloop@devloop
+```
+
+Then trust the devloop hooks in `/hooks` and start a new session. TRAE reuses `hooks/hooks.codex.json`; the runtime distinguishes TRAE from Codex via TRAE's `__PLUGIN_DIR__` substitution in hook commands. See the [TRAE CLI adapter notes](./devloop/docs/harness-adapters.md#trae-cli).
 
 ### DeepSeek Harness
 
@@ -122,7 +133,7 @@ See [`config/config.example.json`](./devloop/config/config.example.json) for the
 
 ## Scope and compatibility
 
-- **Harnesses:** Claude Code and Codex use thin process-hook adapters; DeepSeek Harness uses the native Cordis adapter, and OpenCode V2 uses its native plugin API. All four share the TypeScript Board, state, tool projection, and policy core. Skill workflow scripts remain Python and are harness-independent.
+- **Harnesses:** Claude Code, Codex, and TRAE CLI use thin process-hook adapters (Codex and TRAE share one hook manifest); DeepSeek Harness uses the native Cordis adapter, and OpenCode V2 uses its native plugin API. All share the TypeScript Board, state, tool projection, and policy core. Skill workflow scripts remain Python and are harness-independent.
 - **Forges:** GitHub and GitLab are peer providers selected per repository.
 - **Ownership:** devloop owns the coding-harness development loop: repo/branch state, validation, commit/push, PR/MR creation, review delivery, and execution guardrails.
 - **Boundary:** requirement identity, cross-repository orchestration, deployment, long-running scheduling, and session wakeups belong to higher-level loops such as Baton and the [ReqLoop Marketplace](https://github.com/compforge/reqloop).
@@ -145,13 +156,21 @@ codex plugin remove devloop@devloop
 codex plugin add devloop@devloop
 ```
 
+TRAE CLI:
+
+```console
+traecli plugin marketplace update devloop
+traecli plugin uninstall devloop@devloop
+traecli plugin install devloop@devloop
+```
+
 Start a new session after updating so the runtime reloads hooks and skills. User configuration under `~/.devloop/` is preserved.
 
 ## Plugins
 
 | Plugin | Purpose | Documentation |
 |---|---|---|
-| `devloop` | Controlled PR/MR development lifecycle for Claude Code and Codex | [README](./devloop/README.md) |
+| `devloop` | Controlled PR/MR development lifecycle for Claude Code, Codex, and TRAE CLI | [README](./devloop/README.md) |
 | `code-taste` | Engineering judgment for architecture, boundaries, naming, maintainability, and review | [README](./code-taste/README.md) |
 | `quality` | Operate project-owned E2E, performance, and agent trajectory quality capabilities | [README](./quality/README.md) |
 | `aide` | Read Aide context and capture user-facing Codex messages | [README](./aide/README.md) |

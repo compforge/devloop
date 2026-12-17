@@ -19,7 +19,10 @@ instances live here:
 
 Identity: hooks pass the payload session_id; scripts self-identify via the CLI's
 session id environment when one is exported (Claude Code uses CLAUDE_CODE_SESSION_ID;
-Codex uses CODEX_THREAD_ID, with CODEX_SESSION_ID retained as a compatibility fallback).
+Codex uses CODEX_THREAD_ID, with CODEX_SESSION_ID retained as a compatibility fallback;
+TRAE CLI uses TRAECLI_THREAD_ID, with TRAECLI_SESSION_ID as a compatibility fallback).
+The TypeScript hook runtime labels TRAE from the host-specific __PLUGIN_DIR__
+substitution, so both sides must keep producing the same `trae:<thread>` owner id.
 """
 
 from __future__ import annotations
@@ -56,6 +59,15 @@ class SessionIdentity:
             return cls("dsh", os.environ["DSH_SESSION_ID"])
         if conversation_id := os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
             return cls("antigravity", conversation_id)
+        # TRAE CLI is a Codex-compatible host but exports its own stable thread
+        # id; check it before the Codex variables so a TRAE shell is not labeled
+        # codex when both families happen to be present.
+        trae_id = (
+            os.environ.get("TRAECLI_THREAD_ID", "")
+            or os.environ.get("TRAECLI_SESSION_ID", "")
+        )
+        if trae_id:
+            return cls("trae", trae_id)
         # Codex exports the stable thread id to model-run commands. Keep
         # CODEX_SESSION_ID as a compatibility fallback for older runtimes.
         codex_id = (

@@ -1,5 +1,5 @@
 {
-  "description": "devloop plugin hooks for Codex: supported event subset plus Codex fallbacks for state refresh",
+  "description": "devloop plugin hooks for Codex and TRAE CLI: shared event subset plus fallbacks for state refresh. TRAE loads this Codex manifest and substitutes __PLUGIN_DIR__ to an absolute hooks directory; the runtime uses that marker to select the trae dialect.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 5,
             "statusMessage": "Checking devloop policy"
           }
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 10,
             "statusMessage": "Initializing devloop session"
           }
@@ -32,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 3,
             "statusMessage": "Releasing devloop owner locks"
           }
@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 10,
             "statusMessage": "Injecting devloop context"
           }
@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 5,
             "statusMessage": "Re-injecting devloop state after compaction"
           }
@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
+            "command": "DEVLOOP_HOOKS_DIR=\"__PLUGIN_DIR__\" DEVLOOP_HARNESS=codex \"${CLAUDE_PLUGIN_ROOT}/scripts/node\" \"${CLAUDE_PLUGIN_ROOT}/dist/hooks/runtime.js\"",
             "timeout": 10,
             "statusMessage": "Recording tool activity"
           }

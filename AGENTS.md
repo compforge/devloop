@@ -19,7 +19,7 @@ devloop 托管聚焦开发者效率的 plugin 集合。本仓库**根层**只负
 - 具体 plugin 的设计动机、内部架构、hook 列表、状态文件、配置项 → 见对应 `<plugin>/README.md`
 - 整个工作流落地的方案记录（feature 矩阵、版本规划等）→ 见 plan 文档
 
-当前实施范围：`devloop` 支持 Claude Code、Codex、DeepSeek Harness、OpenCode V2 与 Antigravity CLI。Claude、Codex 和 Antigravity 通过进程 hook adapter 接入；DSH bundle 同时挂载原生 Cordis adapter 并暴露包内 skills。各宿主共用 TypeScript Board、state、tool projection 与 policy。skill 调用的 Git/review 脚本继续使用 Python。OpenCode V2 通过 npm `./server` 入口加载原生 adapter，并注册同一组 skills；不依赖 marketplace 索引。
+当前实施范围：`devloop` 支持 Claude Code、Codex、TRAE CLI、DeepSeek Harness、OpenCode V2 与 Antigravity CLI。Claude、Codex、TRAE 和 Antigravity 通过进程 hook adapter 接入（TRAE 复用 `.codex-plugin` manifest 与 Claude 风格协议，靠 `__PLUGIN_DIR__` 替换在运行时识别为独立 `trae` 身份，详见 `devloop/docs/harness-adapters.md#trae-cli`）；DSH bundle 同时挂载原生 Cordis adapter 并暴露包内 skills。各宿主共用 TypeScript Board、state、tool projection 与 policy。skill 调用的 Git/review 脚本继续使用 Python。OpenCode V2 通过 npm `./server` 入口加载原生 adapter，并注册同一组 skills；不依赖 marketplace 索引。
 
 ---
 
@@ -79,7 +79,7 @@ devloop/                              # ← 仓库根（marketplace）
 └── CONTRIBUTING.md                   # 新 plugin 接入规范
 ```
 
-**CLI 范围差异**：`devloop` 当前支持 Claude Code、Codex、DSH 与 OpenCode V2。`skills/` 共享；`commands/` 仍是 Claude slash command 入口，Codex 无同构 slash command，主要由 skill 名 + bundled hooks 作为入口；DSH bundle 暴露同一组 skills，并加载 `@compforge/devloop/dsh`。仓库操作由共享 skill 指导 AI 直接执行 repocli，plugin 不启动定期对账进程。OpenCode V2 通过 npm `./server` 入口和 `plugins` 配置接入，adapter 注册共享 skills。
+**CLI 范围差异**：`devloop` 当前支持 Claude Code、Codex、TRAE CLI、DSH、OpenCode V2 与 Antigravity CLI。`skills/` 共享；`commands/` 仍是 Claude 风格 slash command 入口（TRAE 复用同一插件布局，也能加载这些 markdown 命令），Codex 无同构 slash command，主要由 skill 名 + bundled hooks 作为入口；TRAE 与 Codex 共用 `.codex-plugin` manifest 和 `hooks.codex.json`，运行时靠 `__PLUGIN_DIR__` 替换判别宿主；DSH bundle 暴露同一组 skills，并加载 `@compforge/devloop/dsh`。仓库操作由共享 skill 指导 AI 直接执行 repocli，plugin 不启动定期对账进程。OpenCode V2 通过 npm `./server` 入口和 `plugins` 配置接入，adapter 注册共享 skills。
 
 详细：[`devloop/README.md`](./devloop/README.md)（使用向） · [`devloop/AGENTS.md`](./devloop/AGENTS.md)（开发向）。
 
@@ -93,15 +93,15 @@ devloop/                              # ← 仓库根（marketplace）
 
 **(1) 配置文件层（CLI 解析）**——`hooks/hooks.json` / `plugin.json` 这种由 CLI 直接读取的配置文件：
 
-- 命令字符串里**统一写 `${CLAUDE_PLUGIN_ROOT}`**。
-- Claude Code 原生认这个占位符；Codex 提供 `PLUGIN_ROOT` 作为标准名，同时保留 `CLAUDE_PLUGIN_ROOT` / `CLAUDE_PLUGIN_DATA` 作为兼容别名。
+- 命令字符串里**统一写 `${CLAUDE_PLUGIN_ROOT}`**（`hooks/hooks.codex.json` 例外：Codex/TRAE 共用，命令前缀用 `__PLUGIN_DIR__` 向 runtime 传递 hooks 目录，见下）。
+- Claude Code 原生认这个占位符；Codex 提供 `PLUGIN_ROOT` 作为标准名，同时保留 `CLAUDE_PLUGIN_ROOT` / `CLAUDE_PLUGIN_DATA` 作为兼容别名；TRAE CLI 与 Codex 同构，也认 `${PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}`，并额外在 hook 命令执行前把裸 token `__PLUGIN_DIR__` 替换为 hooks 文件所在目录的绝对路径（Codex 不替换）。
 - Codex 还额外提供 `PLUGIN_DATA`（可写数据目录）供插件持久化状态。
-- Claude 使用 `hooks/hooks.json`，Codex 使用 `hooks/hooks.codex.json`；两个 manifest 显式选择 Harness 身份，并进入同一套 TypeScript runtime/core。
+- Claude 使用 `hooks/hooks.json`，Codex 与 TRAE 共用 `hooks/hooks.codex.json`；两个 manifest 显式选择 Harness 身份，并进入同一套 TypeScript runtime/core。codex manifest 每条命令带 `DEVLOOP_HARNESS=codex DEVLOOP_HOOKS_DIR="__PLUGIN_DIR__"`，runtime 据「codex + 绝对路径 HOOKS_DIR」把 TRAE 改判为 `trae`（见 `devloop/adapters/hook-payload.ts` 的 `resolveProcessHarness`）。
 
 **(2) 文档/SKILL.md 层（AI 解析）**——人写给 AI 看的 markdown：
 
 - 写 `<PLUGIN_ROOT>` 占位，AI 执行时按当前 CLI 映射到实际 env 变量值。
-- Claude → `${CLAUDE_PLUGIN_ROOT}`；Codex → `${PLUGIN_ROOT}`（`CLAUDE_PLUGIN_ROOT` 亦可用，为兼容别名）。
+- Claude → `${CLAUDE_PLUGIN_ROOT}`；Codex / TRAE → `${PLUGIN_ROOT}`（`CLAUDE_PLUGIN_ROOT` 亦可用，为兼容别名）。
 
 加新 CLI 时：配置文件层多半零改动（如果新 CLI 也兼容 `CLAUDE_PLUGIN_ROOT`），文档层在 AI 提示词里多列一行映射即可。
 

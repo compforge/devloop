@@ -8,7 +8,7 @@ import { ACTIVE_REPO_TTL_SECONDS } from "./base.js";
 
 export const OWNER_TTL_SECONDS = 1_800;
 
-export interface SessionIdentity { readonly harness: "claude" | "codex" | "dsh" | "opencode" | "antigravity" | "unknown"; readonly sessionId: string }
+export interface SessionIdentity { readonly harness: "claude" | "codex" | "trae" | "dsh" | "opencode" | "antigravity" | "unknown"; readonly sessionId: string }
 export interface OwnerRecord { readonly harness: string; readonly session_id: string; readonly pid: number; readonly branch: string; readonly acquired_at?: number }
 
 export function identityFromEnvironment(): SessionIdentity {
@@ -16,6 +16,11 @@ export function identityFromEnvironment(): SessionIdentity {
   if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
   const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
   if (antigravity) return { harness: "antigravity", sessionId: antigravity };
+  // TRAE CLI exports the stable thread id to model-run shells; hook processes
+  // receive the same id as payload.session_id in a normal (non-nested) session.
+  // `||` (not `??`) so an explicitly empty env value falls through.
+  const trae = process.env.TRAECLI_THREAD_ID || process.env.TRAECLI_SESSION_ID;
+  if (trae) return { harness: "trae", sessionId: trae };
   const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
   if (codex) return { harness: "codex", sessionId: codex };
   if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };

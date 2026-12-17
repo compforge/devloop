@@ -47,5 +47,18 @@ def test_antigravity_shell_claim_uses_native_conversation_identity():
         assert session.writer_pid(identity.harness) == 0
 
 
+def test_trae_shell_claim_uses_thread_identity_before_codex():
+    from unittest.mock import patch
+
+    with patch.dict(os.environ, {
+        "TRAECLI_THREAD_ID": "01a27eec-thread",
+        "CODEX_THREAD_ID": "inherited-codex",
+    }, clear=True):
+        assert session.current_identity() == session.SessionIdentity("trae", "01a27eec-thread")
+
+    with patch.dict(os.environ, {"TRAECLI_SESSION_ID": "trae-session"}, clear=True):
+        assert session.current_identity() == session.SessionIdentity("trae", "trae-session")
+
+
 if __name__ == "__main__":
     run_main(globals())

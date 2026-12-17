@@ -55,7 +55,7 @@ devloop 循环（`enter → 提需求 → 开发 → commit/PR → 人工 merge 
 
 聚合工作区下多个 CLI session（claude / codex …）并发操作同一 workspace 是常态；每个 checkout 跨 Harness 同一时刻只属于一个 session：
 
-- **owner**：第一个对该 checkout 做**变更动作**的 session——Edit/Write、切分支 / commit 等会碰可变面（working tree / index / 分支位置）的操作，任一建立占有；通过 RepoKit 原子认领 checkout writer，以 harness 和 session 组成持有者标识，PID 和 TTL 用于回收。Claude、Codex、DSH 竞争同一把锁。占有点：edit guard 首笔编辑 / checkout guard / posttool git 变更。**enter / 只读不占有**：enter 只是选中上下文，多 session 并读不互斥。
+- **owner**：第一个对该 checkout 做**变更动作**的 session——Edit/Write、切分支 / commit 等会碰可变面（working tree / index / 分支位置）的操作，任一建立占有；通过 RepoKit 原子认领 checkout writer，以 harness 和 session 组成持有者标识，PID 和 TTL 用于回收。Claude、Codex、TRAE、DSH 竞争同一把锁。占有点：edit guard 首笔编辑 / checkout guard / posttool git 变更。**enter / 只读不占有**：enter 只是选中上下文，多 session 并读不互斥。
 - **guest**：除当前 owner 外的其它并发 session（包括其它 Harness）。guest 的两条破坏路径被硬拦——切分支（`checkout_owner_guard`）与直接 Edit/Write（`edit_owner_guard`），统一引导走 managed-worktree 脚本创建隔离 checkout。
 - **gitignored 文件豁免**：guest 写 gitignored 路径（eval 输出、运行日志…）放行——不进 owner 的 status/diff，无混入风险；放行不转移占有权。
 - **释放（两层都有）**：session 正常结束由 SessionEnd 或 agent disposed adapter 立即清掉本 session 的全部运行态（owner 锁含 worktree checkout + active 绑定）；崩溃 / hook 没跑到时退化到 pid 死亡判活，TTL 兜底。
@@ -105,7 +105,7 @@ text() 返回全量文本，delta() 返回并移除待消费更新；两者按 s
 生产方拥有身份与相关性，Board 不从缺席推断删除。显式 remove 同时移除 full 和 queue。
 
 Harness + session 的文本快照跨进程保存，更新和消费在同一文件锁事务内完成。
-Claude/Codex/DSH 消费 delta，OpenCode 每次请求读取 text；compaction 恢复当前状态 Note，
+Claude/Codex/TRAE/DSH 消费 delta，OpenCode 每次请求读取 text；compaction 恢复当前状态 Note，
 不重放已消费 review。具体契约、持久化与生命周期见 [Board](docs/board.md)。
 
 ## 脚本的 repo 解析
@@ -114,7 +114,7 @@ commit_flow 与 cwd 解耦（session cwd 在聚合工作区常驻 workspace 根�
 
 ## 占位符 `<PLUGIN_ROOT>`
 
-skill / 文档里脚本调用写 `<PLUGIN_ROOT>`，AI 按当前 CLI 替换：Claude Code → `${CLAUDE_PLUGIN_ROOT}`。这样不写死某一 CLI 的 env，未来加 CLI 只多一行映射约定。
+skill / 文档里脚本调用写 `<PLUGIN_ROOT>`，AI 按当前 CLI 替换：Claude Code → `${CLAUDE_PLUGIN_ROOT}`，Codex / TRAE CLI / OpenCode → `${PLUGIN_ROOT}`（TRAE 亦兼容 `${CLAUDE_PLUGIN_ROOT}`）。这样不写死某一 CLI 的 env，未来加 CLI 只多一行映射约定。
 
 ## 变更策略引擎（Change → Target → Rule → Decision）
 

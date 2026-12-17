@@ -14,6 +14,12 @@ export function identityFromEnvironment() {
     const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
     if (antigravity)
         return { harness: "antigravity", sessionId: antigravity };
+    // TRAE CLI exports the stable thread id to model-run shells; hook processes
+    // receive the same id as payload.session_id in a normal (non-nested) session.
+    // `||` (not `??`) so an explicitly empty env value falls through.
+    const trae = process.env.TRAECLI_THREAD_ID || process.env.TRAECLI_SESSION_ID;
+    if (trae)
+        return { harness: "trae", sessionId: trae };
     const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
     if (codex)
         return { harness: "codex", sessionId: codex };

@@ -2,9 +2,9 @@
 
 # devloop
 
-**为 AI 编码管理一条受控的 PR/MR 开发生命周期。** 本仓库是跨 CLI 的 plugin marketplace；主力 plugin `devloop` 引导 Claude Code 和 Codex 完成进入 repo、基于 branch 开发、按受影响 Component 验证、commit/push 与创建 PR/MR，最终 merge 始终留给人。**GitHub（PR）与 GitLab（MR）都支持**，按 repo 的 origin 自动识别；`code-taste` 作为独立 skill-only plugin 提供架构、边界、命名与可维护性判断，`quality` 提供基于执行证据的项目质量评估 skill，`example` 保留为占位示例。
+**为 AI 编码管理一条受控的 PR/MR 开发生命周期。** 本仓库是跨 CLI 的 plugin marketplace；主力 plugin `devloop` 引导 Claude Code、Codex、TRAE CLI 完成进入 repo、基于 branch 开发、按受影响 Component 验证、commit/push 与创建 PR/MR，最终 merge 始终留给人。**GitHub（PR）与 GitLab（MR）都支持**，按 repo 的 origin 自动识别；`code-taste` 作为独立 skill-only plugin 提供架构、边界、命名与可维护性判断，`quality` 提供基于执行证据的项目质量评估 skill，`example` 保留为占位示例。
 
-> 当前支持 Claude Code、Codex、DeepSeek Harness、OpenCode V2 和 Antigravity CLI。设计理念 / 架构见 [AGENTS.md](./AGENTS.md)，各 plugin 细节见各自目录的 README。
+> 当前支持 Claude Code、Codex、TRAE CLI、DeepSeek Harness、OpenCode V2 和 Antigravity CLI。设计理念 / 架构见 [AGENTS.md](./AGENTS.md)，各 plugin 细节见各自目录的 README。
 
 ## 开发生命周期
 
@@ -106,6 +106,17 @@ codex plugin add devloop@devloop
 
 Codex manifest 指向 `devloop/hooks/hooks.codex.json`，其 `SessionEnd` 会立即释放当前 session 的 owner lock；`PostToolUse` 补足尚未暴露的 `CwdChanged` / `FileChanged` 刷新路径。查询与清理由 `$devloop:monitor` 指导 AI 直接执行 repocli；插件不注册周期任务。Codex 下手动运行命令时，用 `${PLUGIN_ROOT}` 替代 `${CLAUDE_PLUGIN_ROOT}`。
 
+### TRAE CLI
+
+TRAE CLI 使用与 Codex 同构的 marketplace 与插件布局（`.agents/plugins/marketplace.json` + `.codex-plugin/plugin.json`），直接复用 Codex 安装链路：
+
+```
+traecli plugin marketplace add https://github.com/compforge/devloop.git
+traecli plugin install devloop@devloop
+```
+
+安装后新开 session，并在 `/hooks` 中信任 devloop hooks。TRAE 与 Codex 共用 `devloop/hooks/hooks.codex.json`：TRAE 会替换命令中的 `__PLUGIN_DIR__` 占位符为 hooks 目录绝对路径，runtime 据此判别宿主；会话身份使用 TRAE 自己的 thread id。实测契约与限制见 [TRAE CLI adapter](./devloop/docs/harness-adapters.md#trae-cli)。
+
 ### 更新 devloop
 
 Claude Code：
@@ -123,6 +134,14 @@ codex plugin remove devloop@devloop
 codex plugin add devloop@devloop
 ```
 
+TRAE CLI：
+
+```
+traecli plugin marketplace update devloop
+traecli plugin uninstall devloop@devloop
+traecli plugin install devloop@devloop
+```
+
 更新后建议新开一个 session，让运行时重新加载最新 hooks 和 skills。用户级 devloop 配置仍在 `~/.devloop/`，不会被 plugin 更新删掉。
 
 opencode 仍是占位，等其 plugin / hook 协议接入后再启用。
@@ -131,7 +150,7 @@ opencode 仍是占位，等其 plugin / hook 协议接入后再启用。
 
 | Plugin | 简介 | README |
 |--------|------|--------|
-| `devloop` | 面向 AI 编码的受控 PR/MR 生命周期：repo/branch 入口、受影响 Component 验证、commit/push/PR、实时状态与执行级护栏（Claude + Codex；GitHub + GitLab） | [devloop/README.md](./devloop/README.md) |
+| `devloop` | 面向 AI 编码的受控 PR/MR 生命周期：repo/branch 入口、受影响 Component 验证、commit/push/PR、实时状态与执行级护栏（Claude + Codex + TRAE CLI；GitHub + GitLab） | [devloop/README.md](./devloop/README.md) |
 | `code-taste` | 架构、边界、命名、可维护性、文档与 Code Review 判断 | [code-taste/README.md](./code-taste/README.md) |
 | `quality` | 执行项目已有的 E2E 与 Agent 轨迹质量能力 | [quality/README.md](./quality/README.md) |
 | `aide` | 在 Codex 中按需查阅 Aide 上下文，记录人的提问与最终答复 | [README](./aide/README.md) |

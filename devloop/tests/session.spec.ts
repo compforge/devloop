@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordToolCall } from "../adapters/process-hooks.js";
-import { acquireOwner, foreignOwner, readOwner, releaseOwner } from "../domain/context/session.js";
+import { acquireOwner, foreignOwner, identityFromEnvironment, readOwner, releaseOwner } from "../domain/context/session.js";
 
 const roots: string[] = [];
 function temporaryRoot(prefix: string): string {
@@ -85,7 +85,7 @@ describe("shared session state", () => {
     expect(rows[1]).not.toHaveProperty("tool_response");
   });
 
-  it.each(["claude", "dsh"] as const)("keeps %s outcomes based on its native event", (harness) => {
+  it.each(["claude", "dsh", "trae"] as const)("keeps %s outcomes based on its native event", (harness) => {
     const root = temporaryRoot("devloop-native-outcome-");
     execFileSync("git", ["init", "-q", root]);
     const base = { tool_name: "Bash", tool_input: { command: "true" }, cwd: root };
@@ -93,5 +93,21 @@ describe("shared session state", () => {
     recordToolCall({ ...base, hook_event_name: "PostToolUseFailure" }, harness);
     const rows = readFileSync(join(root, ".devloop", "tool-calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows.map((row) => row.outcome)).toEqual(["succeeded", "failed"]);
+  });
+});
+
+describe("TRAE session identity", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("uses TRAECLI_THREAD_ID before inherited Codex variables", () => {
+    vi.stubEnv("TRAECLI_THREAD_ID", "01a27eec-thread");
+    vi.stubEnv("CODEX_THREAD_ID", "inherited-codex");
+    expect(identityFromEnvironment()).toEqual({ harness: "trae", sessionId: "01a27eec-thread" });
+  });
+
+  it("falls back to TRAECLI_SESSION_ID when thread id is empty", () => {
+    vi.stubEnv("TRAECLI_THREAD_ID", "");
+    vi.stubEnv("TRAECLI_SESSION_ID", "trae-session");
+    expect(identityFromEnvironment()).toEqual({ harness: "trae", sessionId: "trae-session" });
   });
 });

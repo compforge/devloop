@@ -149,7 +149,20 @@ def test_concurrent_branch_commands_share_primary_then_isolate_only_the_second_w
     command = Path(__file__).resolve().parents[1] / "branch.py"
 
     def start(name):
-        env = {**os.environ, "CODEX_THREAD_ID": name}
+        # Simulate two distinct Codex writers; scrub higher-precedence harness
+        # identities inherited from the shell running the suite (e.g. the TRAE
+        # session executing these tests), otherwise both children collapse onto
+        # the ambient owner and the second-writer isolation is never exercised.
+        env = {
+            key: value for key, value in os.environ.items()
+            if key not in {
+                "TRAECLI_THREAD_ID", "TRAECLI_SESSION_ID",
+                "ANTIGRAVITY_CONVERSATION_ID",
+                "DSH_SHELL", "DSH_SESSION_ID",
+                "DEVLOOP_HARNESS", "DEVLOOP_SESSION_ID",
+            }
+        }
+        env["CODEX_THREAD_ID"] = name
         proc = subprocess.run([sys.executable, str(command), "create", name, "--repo", repo, "--base", "main"],
                               env=env, capture_output=True, text=True, timeout=60)
         assert proc.returncode == 0, (proc.stdout, proc.stderr)

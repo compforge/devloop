@@ -34,7 +34,7 @@ AGENTS.md 是项目边界与 References 的**文字知识源**；`.devloop/*.jso
 **边界**：
 - 聚合 workspace 与单 repo 都是运行形态，workspace 可选；子项目从文件系统发现，手工 init 不是前置。
 - 只管 PR/MR 生命周期内的 repo/branch、开发入口和验证控制；**不做**问题发现与 trace、部署、通用 git 教学。
-- 当前支持 **Claude Code + Codex + DeepSeek Harness + OpenCode V2 + Antigravity CLI**。Claude、Codex 和 Antigravity 使用进程 hook adapter；DSH bundle 暴露包内 skills，并挂载原生 Cordis adapter。各宿主共用 TypeScript Board、状态、投影与 policy。各 Harness 不启动仓库清理扫描；用户请求定时任务时，由 Harness 调度 AI 调用 skill。
+- 当前支持 **Claude Code + Codex + TRAE CLI + DeepSeek Harness + OpenCode V2 + Antigravity CLI**。Claude、Codex、TRAE 和 Antigravity 使用进程 hook adapter（TRAE 与 Codex 共用 `.codex-plugin`/`hooks.codex.json`，运行时按 `__PLUGIN_DIR__` 替换区分 dialect）；DSH bundle 暴露包内 skills，并挂载原生 Cordis adapter。各宿主共用 TypeScript Board、状态、投影与 policy。各 Harness 不启动仓库清理扫描；用户请求定时任务时，由 Harness 调度 AI 调用 skill。
 
 ---
 
@@ -43,12 +43,13 @@ AGENTS.md 是项目边界与 References 的**文字知识源**；`.devloop/*.jso
 ```
 devloop/
 ├── .claude-plugin/plugin.json     # Claude manifest（靠目录约定自动发现）
-├── .codex-plugin/plugin.json      # Codex manifest（显式选择 Codex hooks）
+├── .codex-plugin/plugin.json      # Codex/TRAE 共用 manifest（显式选择 codex hooks）
 ├── cordis.patch.yml               # DSH bundle layer：挂载 adapter + 暴露 skills
 ├── index.ts                        # npm 公共 API
 ├── adapters/                       # Harness 薄适配层
 │   ├── claude/index.ts             #   Claude stdin/stdout hook dialect
 │   ├── codex/index.ts              #   Codex stdin/stdout hook dialect
+│   ├── trae/index.ts               #   TRAE CLI dialect（Claude 风格协议 + trae 身份）
 │   ├── opencode/index.ts           #   OpenCode V2 hooks、skills 与调用级身份桥接
 │   ├── dsh/index.ts                #   原生 Cordis plugin（ctx.on）
 │   ├── process-hooks.ts           #   共享 lifecycle translation
@@ -65,8 +66,8 @@ devloop/
 │   └── config.ts  parsers.ts      #   ★配置持久化与文字源解析
 ├── hooks/                          # 共享 policy engine + 进程 hook 入口
 │   ├── hooks.json                 # Claude 事件注册
-│   ├── hooks.codex.json           # Codex 事件注册（含 SessionEnd + PostToolUse 刷新）
-│   ├── runtime.ts                 # Claude/Codex stdin/stdout executable
+│   ├── hooks.codex.json           # Codex/TRAE 事件注册（含 SessionEnd + PostToolUse 刷新）
+│   ├── runtime.ts                 # Claude/Codex/TRAE stdin/stdout executable（按 resolveProcessHarness 选 adapter）
 │   ├── core/                      # Change→Target→Rule→Decision + 各宿主统一投影
 │   ├── rules/index.ts             # 保护分支、owner、layer 等规则
 │   └── friction.ts                # guard deny → friction ledger adapter

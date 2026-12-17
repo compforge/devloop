@@ -13513,6 +13513,8 @@ function identityFromEnvironment() {
   if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
   const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
   if (antigravity) return { harness: "antigravity", sessionId: antigravity };
+  const trae = process.env.TRAECLI_THREAD_ID || process.env.TRAECLI_SESSION_ID;
+  if (trae) return { harness: "trae", sessionId: trae };
   const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
   if (codex) return { harness: "codex", sessionId: codex };
   if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
@@ -14977,6 +14979,18 @@ async function deniedReason(input) {
 }
 
 // adapters/hook-payload.ts
+function resolveProcessHarness(env = process.env) {
+  const explicit = env.DEVLOOP_HARNESS;
+  const hooksDir = env.DEVLOOP_HOOKS_DIR;
+  const absoluteHooksDir = typeof hooksDir === "string" && /^(?:\/|[A-Za-z]:[\\/])/.test(hooksDir);
+  if (explicit === "codex" && absoluteHooksDir) {
+    return "trae";
+  }
+  if (explicit === "antigravity" || explicit === "codex" || explicit === "trae" || explicit === "claude") {
+    return explicit;
+  }
+  return "claude";
+}
 async function preToolDecision(payload, configured) {
   const harness = configured ?? "claude";
   const rawInput = payload.tool_input;
@@ -15271,6 +15285,15 @@ var claudeProcessAdapter = {
   preTool: evaluateClaudePreTool
 };
 
+// adapters/trae/index.ts
+function evaluateTraePreTool(payload) {
+  return preToolDecision(payload, "trae");
+}
+var traeProcessAdapter = {
+  harness: "trae",
+  preTool: evaluateTraePreTool
+};
+
 // hooks/runtime.ts
 function readPayload() {
   try {
@@ -15295,8 +15318,9 @@ async function run(payload, adapter) {
 }
 try {
   const payload = readPayload();
-  const harness = process.env.DEVLOOP_HARNESS;
-  const output = harness === "antigravity" ? await runAntigravityHook(payload) : await run(payload, harness === "codex" ? codexProcessAdapter : claudeProcessAdapter);
+  const harness = resolveProcessHarness();
+  const adapter = harness === "codex" ? codexProcessAdapter : harness === "trae" ? traeProcessAdapter : claudeProcessAdapter;
+  const output = harness === "antigravity" ? await runAntigravityHook(payload) : await run(payload, adapter);
   process.stdout.write(JSON.stringify(output));
 } catch {
   process.stdout.write("{}");

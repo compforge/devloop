@@ -12,14 +12,16 @@ devloop 托管聚焦开发者效率的 plugin 集合。本仓库**根层**只负
 
 - 多 plugin marketplace 的索引（`.claude-plugin/marketplace.json` 等）
 - 跨 plugin / 跨 CLI 的共用约定（`<PLUGIN_ROOT>` 占位、CLI-agnostic 共享路径布局）
-- 多 CLI 接入位置约定（Claude / Codex / DeepSeek Harness / opencode / Antigravity）
+- 各 coding CLI 的安装与接入约定
 
 明确**不在本文档展开**的内容：
 
 - 具体 plugin 的设计动机、内部架构、hook 列表、状态文件、配置项 → 见对应 `<plugin>/README.md`
 - 整个工作流落地的方案记录（feature 矩阵、版本规划等）→ 见 plan 文档
 
-当前实施范围：`devloop` 支持 Claude Code、Codex、DeepSeek Harness、OpenCode V2 与 Antigravity CLI。Claude、Codex 和 Antigravity 通过进程 hook adapter 接入；DSH bundle 同时挂载原生 Cordis adapter 并暴露包内 skills。各宿主共用 TypeScript Board、state、tool projection 与 policy。skill 调用的 Git/review 脚本继续使用 Python。OpenCode V2 通过 npm `./server` 入口加载原生 adapter，并注册同一组 skills；不依赖 marketplace 索引。
+每个 plugin 独立提供能力和操作入口。纯 skill plugin 共享一份内容，按宿主提供安装入口。
+带运行时的 plugin 由自己的 core 定义概念、行为与 API，各 coding CLI 的 plugin adapter
+注册宿主操作并调用这些 API。支持范围按实际接入的能力声明，详见 [新增 plugin](CONTRIBUTING.md)。
 
 ---
 
@@ -31,18 +33,19 @@ devloop/                              # ← 仓库根（marketplace）
 ├── .claude-plugin/marketplace.json   # Claude marketplace 索引
 ├── .agents/plugins/marketplace.json  # Codex marketplace 索引（Codex 标准路径）
 │
-├── devloop/                          # plugin: 开发者日常工作流（Claude + Codex + DSH + OpenCode V2）
+├── devloop/                          # plugin: 开发者日常工作流
 │   │                                 #   git / MR / lint / test / cwd-aware context / Board / 执行守卫
 │   │                                 #   Claude 用 CwdChanged / FileChanged；Codex 用 SessionEnd
 │   ├── .claude-plugin/plugin.json    #     Claude manifest
-│   ├── .codex-plugin/plugin.json     #     Codex manifest（hooks 指向 hooks.codex.json）
+│   ├── .codex-plugin/plugin.json     #     Codex 与 TRAE 共用的 manifest
 │   ├── cordis.patch.yml              #     DSH bundle layer（挂载 adapter + 暴露 skills）
 │   ├── skills/                       #     共享 skill（包括显式查询和清理指导）
-│   ├── commands/                     #     slash commands（Claude 端）
-│   ├── adapters/                     #     Claude/Codex hook dialect + DSH/OpenCode 原生 adapter
+│   ├── commands/                     #     slash commands（Claude、TRAE）
+│   ├── core.ts                       #     会话、Board、工具调用和策略 API
+│   ├── adapters/                     #     各 coding CLI 的操作入口与协议转换
 │   ├── domain/                       #     TS 共享领域模型与状态
 │   ├── lib/                          #     TS 共享技术 seam
-│   ├── hooks/                        #     TS policy/runtime 与 hook manifests
+│   ├── hooks/                        #     command hook 注册、启动入口与 core 策略实现
 │   ├── scripts/                      #     skill-owned Python workflow 及其私有 domain
 │   ├── config/                       #     用户配置模板（config.json：workspaces / lifecycle / review）
 │   └── README.md / AGENTS.md / CONCEPTS.md
@@ -79,7 +82,7 @@ devloop/                              # ← 仓库根（marketplace）
 └── CONTRIBUTING.md                   # 新 plugin 接入规范
 ```
 
-**CLI 范围差异**：`devloop` 当前支持 Claude Code、Codex、DSH 与 OpenCode V2。`skills/` 共享；`commands/` 仍是 Claude slash command 入口，Codex 无同构 slash command，主要由 skill 名 + bundled hooks 作为入口；DSH bundle 暴露同一组 skills，并加载 `@compforge/devloop/dsh`。仓库操作由共享 skill 指导 AI 直接执行 repocli，plugin 不启动定期对账进程。OpenCode V2 通过 npm `./server` 入口和 `plugins` 配置接入，adapter 注册共享 skills。
+各宿主的接入方式和能力差异见 [devloop adapter](devloop/docs/harness-adapters.md)。
 
 详细：[`devloop/README.md`](./devloop/README.md)（使用向） · [`devloop/AGENTS.md`](./devloop/AGENTS.md)（开发向）。
 
@@ -87,41 +90,18 @@ devloop/                              # ← 仓库根（marketplace）
 
 ## 关键约定
 
-### `<PLUGIN_ROOT>` 占位符（跨 plugin 通用）
+### 多 CLI 接入
 
-按"谁来解析"分两层处理，两层都不需要为新 CLI 做 sed：
-
-**(1) 配置文件层（CLI 解析）**——`hooks/hooks.json` / `plugin.json` 这种由 CLI 直接读取的配置文件：
-
-- 命令字符串里**统一写 `${CLAUDE_PLUGIN_ROOT}`**。
-- Claude Code 原生认这个占位符；Codex 提供 `PLUGIN_ROOT` 作为标准名，同时保留 `CLAUDE_PLUGIN_ROOT` / `CLAUDE_PLUGIN_DATA` 作为兼容别名。
-- Codex 还额外提供 `PLUGIN_DATA`（可写数据目录）供插件持久化状态。
-- Claude 使用 `hooks/hooks.json`，Codex 使用 `hooks/hooks.codex.json`；两个 manifest 显式选择 Harness 身份，并进入同一套 TypeScript runtime/core。
-
-**(2) 文档/SKILL.md 层（AI 解析）**——人写给 AI 看的 markdown：
-
-- 写 `<PLUGIN_ROOT>` 占位，AI 执行时按当前 CLI 映射到实际 env 变量值。
-- Claude → `${CLAUDE_PLUGIN_ROOT}`；Codex → `${PLUGIN_ROOT}`（`CLAUDE_PLUGIN_ROOT` 亦可用，为兼容别名）。
-
-加新 CLI 时：配置文件层多半零改动（如果新 CLI 也兼容 `CLAUDE_PLUGIN_ROOT`），文档层在 AI 提示词里多列一行映射即可。
-
-### CLI-agnostic 共享路径布局
-
-每个 plugin 内部建议以下目录跨 CLI 共享：
-
-- `<plugin>/skills/`、`<plugin>/commands/`：内容 CLI 无关
-- `<plugin>/domain/`：TypeScript 领域模型、状态变化与生命周期规则；归属看领域事实的 owner
-- `<plugin>/lib/`：TypeScript 跨入口技术能力和外部适配，不放领域对象
-- `<plugin>/hooks/`：TypeScript 事件 adapter，依赖 `domain/lib`
-- `<plugin>/scripts/`：skill-owned workflow；允许保留 Python 及其私有辅助包，但 Harness runtime 不得依赖它
-
-Codex 与 Claude 的 command hook 都使用 stdin/stdout JSON，但支持事件和 payload 细节不能靠猜测合并；manifest 显式设置 Harness 身份，adapter 再映射到共享 TypeScript core。OpenCode V2 使用 `adapters/opencode/index.ts` 隔离原生 hooks 与请求级上下文协议。
+- 带运行时的 plugin 独立拥有自己的 core。业务概念、状态和规则随需求演进，同一能力的所有操作入口调用同一套 API。
+- `adapters/<cli>/` 负责注册操作、解释事件与会话身份、转换输入和返回结果。相同协议可以共享转换代码。共享 manifest 时，按每个宿主验证事件注册和执行结果。
+- 纯 skill plugin 用 `skills/` 维护同一份内容，按宿主提供 manifest、命令或原生 skill 注册。文档用 `<PLUGIN_ROOT>` 表示安装根，实际路径由 CLI 环境或 adapter 提供。
+- 新增 CLI 时，从宿主入口验证工作流。对已有能力，改动应集中在分发、adapter 和契约测试；新增领域能力时先明确 core API。
 
 ### 加新 plugin 的流程
 
 1. 新建 `<plugin>/` 子目录
 2. 写需要支持的 CLI 的 manifest（`.claude-plugin/plugin.json` 等）
-3. 在每个 CLI 的 `marketplace.json` 追加一项
+3. 按宿主分发方式注册 marketplace 索引或原生包入口
 4. 写 `<plugin>/README.md`，至少包含：能做什么、安装、配置、限制
 5. 遵守 `<PLUGIN_ROOT>` 与共享路径布局约定
 

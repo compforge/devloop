@@ -6,7 +6,7 @@
 enter repo → start branch → develop → explicit validate → commit → push → PR/MR → human merge
 ```
 
-它支持 GitHub PR 与 GitLab MR，Repository 身份和平台访问配置统一由 RepoKit 解析。当前可运行在 Claude Code、Codex、DeepSeek Harness（DSH）、OpenCode V2 与 Antigravity CLI。
+它支持 GitHub PR 与 GitLab MR，Repository 身份和平台访问配置统一由 RepoKit 解析。当前可运行在 Claude Code、Codex、TRAE CLI、DeepSeek Harness（DSH）、OpenCode V2 与 Antigravity CLI。
 
 ## 为什么需要 devloop
 
@@ -48,6 +48,17 @@ codex plugin add devloop@devloop
 ```
 
 Codex 如果要求审核 hook，可在 `/hooks` 中信任 devloop hooks。
+
+### TRAE CLI
+
+TRAE CLI 使用与 Codex 同构的 `.agents/plugins/marketplace.json` + `.codex-plugin/plugin.json` 插件布局，直接复用同一套 marketplace 安装：
+
+```console
+traecli plugin marketplace add https://github.com/compforge/devloop.git
+traecli plugin install devloop@devloop
+```
+
+安装后在新会话的 `/hooks` 中信任 devloop hooks。TRAE 与 Codex 共用 `hooks/hooks.codex.json`，运行时通过 TRAE 对命令中 `__PLUGIN_DIR__` 占位符的替换来区分宿主；会话身份使用 TRAE 自己的 thread id。宿主契约、判别方式与实测范围见 [TRAE CLI adapter](docs/harness-adapters.md#trae-cli)。
 
 ### DeepSeek Harness
 
@@ -193,6 +204,11 @@ PR 写操作成功后的维护由 RepoKit 执行；devloop 不安装定期扫描
 codex plugin marketplace upgrade devloop
 codex plugin remove devloop@devloop
 codex plugin add devloop@devloop
+
+# TRAE CLI
+traecli plugin marketplace update devloop
+traecli plugin uninstall devloop@devloop
+traecli plugin install devloop@devloop
 ```
 
 更新后新开一个 session，使运行时重新加载 hooks 和 skills。用户级配置保存在 `~/.devloop/`，不会被插件更新删除。
@@ -201,15 +217,15 @@ codex plugin add devloop@devloop
 
 ```console
 # Claude Code: 将 <PLUGIN_ROOT> 替换为 ${CLAUDE_PLUGIN_ROOT}
-# Codex:      将 <PLUGIN_ROOT> 替换为 ${PLUGIN_ROOT}
+# Codex / TRAE CLI: 将 <PLUGIN_ROOT> 替换为 ${PLUGIN_ROOT}（TRAE 也接受 ${CLAUDE_PLUGIN_ROOT}）
 <PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/init_repo.py
 <PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/init_workspace.py <workspace>
 ```
 
 ## 边界与兼容性
 
-- Claude/Codex 的 command hooks 是 fail-open 工作流护栏，不是安全沙箱：hook 超时、异常或 Harness 未覆盖的执行路径可能放行。真正的组织级强制策略应由 CLI 权限、managed policy 或外部 sandbox 承担。
-- Claude Code 与 Codex 都使用 native `SessionEnd`。Codex 没有 `CwdChanged` / `FileChanged`，当前仅通过已识别的 Git 操作更新活动 repo，并在 `SessionStart` 刷新 workspace；不提供等价的目录与文件监听。
+- Claude/Codex/TRAE 的 command hooks 是 fail-open 工作流护栏，不是安全沙箱：hook 超时、异常或 Harness 未覆盖的执行路径可能放行。真正的组织级强制策略应由 CLI 权限、managed policy 或外部 sandbox 承担。
+- Claude Code、Codex 与 TRAE CLI 都使用 native `SessionEnd`（TRAE 为 `SessionEnd` 事件）。Codex 与 TRAE 没有 `CwdChanged` / `FileChanged`，当前仅通过已识别的 Git 操作更新活动 repo，并在 `SessionStart` 刷新 workspace；不提供等价的目录与文件监听。
 - devloop 负责单个开发闭环中的 repo/branch、验证、commit/push、PR/MR、review 和执行守卫；不负责跨仓需求编排、部署或长期调度。
 - 多 Component 可以独立验证，但跨 Repo 的 fan-out 和发包依赖顺序不由 devloop 编排。
 - merge 始终由人完成；test 和 AI review 提供决策依据，不替代 CI 与人工判断。

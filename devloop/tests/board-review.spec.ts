@@ -17,12 +17,12 @@ function record(fields: JsonObject, branch = "feature"): void {
   });
 }
 async function runtime(): Promise<BoardRuntime> {
-  const board = await BoardRuntime.resolve(root, "review-session");
+  const board = await BoardRuntime.forSession({ cwd: root, sessionId: "review-session", harness: "claude" });
   expect(board).toBeDefined();
   return board!;
 }
 async function prompt(): Promise<string> {
-  return JSON.stringify(await userPromptOutput({ cwd: root, session_id: "review-session" }));
+  return JSON.stringify(await userPromptOutput({ cwd: root, harness: "claude", sessionId: "review-session" }));
 }
 
 beforeEach(() => {
@@ -114,7 +114,7 @@ describe("Review state through the TypeScript Board", () => {
     record({ status: "error", message: "review runner not found" });
     expect(await prompt()).toContain("review errored");
     expect(await prompt()).not.toContain("Review:");
-    await afterCompact({ cwd: root, session_id: "review-session" });
+    await afterCompact({ cwd: root, harness: "claude", sessionId: "review-session" });
     expect(await prompt()).not.toContain("Review:");
     record({ status: "success", count: 1 });
     expect(await prompt()).toContain("1 finding(s)");

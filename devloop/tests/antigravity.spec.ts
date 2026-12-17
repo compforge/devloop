@@ -3,8 +3,9 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { identityFromEnvironment, readOwner } from "../domain/context/session.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { identityFromEnvironment } from "../adapters/npm.js";
+import { readOwner } from "../domain/context/session.js";
 
 const plugin = fileURLToPath(new URL("../", import.meta.url));
 const hooks = JSON.parse(readFileSync(join(plugin, "hooks.json"), "utf8")).devloop;
@@ -18,7 +19,6 @@ describe("Antigravity command hook", () => {
     writeFileSync(join(checkout, "AGENTS.md"), "# Sample project\n\n## References\n\n- [Design](design.md) — design notes\n");
   });
   afterEach(() => {
-    vi.unstubAllEnvs();
     rmSync(checkout, { recursive: true, force: true });
   });
 
@@ -71,8 +71,7 @@ describe("Antigravity command hook", () => {
   }, 20_000);
 
   it("preferentially identifies Antigravity shell commands by their conversation", () => {
-    vi.stubEnv("CODEX_THREAD_ID", "inherited");
-    vi.stubEnv("ANTIGRAVITY_CONVERSATION_ID", conversationId);
-    expect(identityFromEnvironment()).toEqual({ harness: "antigravity", sessionId: conversationId });
+    const env = { CODEX_THREAD_ID: "inherited", ANTIGRAVITY_CONVERSATION_ID: conversationId };
+    expect(identityFromEnvironment(env)).toEqual({ harness: "antigravity", sessionId: conversationId });
   });
 });

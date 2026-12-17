@@ -1,7 +1,7 @@
 {
   "name": "@compforge/devloop",
-  "version": "0.6.21",
-  "description": "Shared dev-loop runtime with Claude Code, Codex, DeepSeek Harness, OpenCode V2, and Antigravity adapters.",
+  "version": "0.7.0",
+  "description": "Shared dev-loop runtime with Claude Code, Codex, TRAE CLI, DeepSeek Harness, OpenCode V2, and Antigravity adapters.",
   "type": "module",
   "engines": {
     "node": "^22.19.0 || >=24.0.0"
@@ -12,6 +12,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "default": "./dist/core.js"
     },
     "./dsh": {
       "types": "./dist/adapters/dsh/index.d.ts",

@@ -8,19 +8,18 @@ import { ACTIVE_REPO_TTL_SECONDS } from "./base.js";
 
 export const OWNER_TTL_SECONDS = 1_800;
 
-export interface SessionIdentity { readonly harness: "claude" | "codex" | "dsh" | "opencode" | "antigravity" | "unknown"; readonly sessionId: string }
-export interface OwnerRecord { readonly harness: string; readonly session_id: string; readonly pid: number; readonly branch: string; readonly acquired_at?: number }
-
-export function identityFromEnvironment(): SessionIdentity {
-  if (process.env.DEVLOOP_HARNESS === "opencode" && process.env.DEVLOOP_SESSION_ID) return { harness: "opencode", sessionId: process.env.DEVLOOP_SESSION_ID };
-  if (process.env.DSH_SHELL === "1" && process.env.DSH_SESSION_ID) return { harness: "dsh", sessionId: process.env.DSH_SESSION_ID };
-  const antigravity = process.env.ANTIGRAVITY_CONVERSATION_ID;
-  if (antigravity) return { harness: "antigravity", sessionId: antigravity };
-  const codex = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID;
-  if (codex) return { harness: "codex", sessionId: codex };
-  if (process.env.CLAUDE_CODE_SESSION_ID) return { harness: "claude", sessionId: process.env.CLAUDE_CODE_SESSION_ID };
-  return { harness: "unknown", sessionId: "" };
+export interface SessionIdentity {
+  readonly harness: string;
+  readonly sessionId: string;
+  /** Zero selects an expiry-based checkout lease for short-lived host processes. */
+  readonly writerPid?: number;
 }
+
+export interface CodingSession extends SessionIdentity {
+  readonly cwd: string;
+}
+
+export interface OwnerRecord { readonly harness: string; readonly session_id: string; readonly pid: number; readonly branch: string; readonly acquired_at?: number }
 
 function safeHarness(harness: string): string { return harness.trim().toLowerCase().replace(/[^A-Za-z0-9._-]/g, "-") || "unknown"; }
 function lockFile(repo: string): string { return join(workingTreeStateDirectory(repo), "owner.lock"); }
@@ -45,7 +44,7 @@ function active(owner: OwnerRecord | undefined, at: number): boolean {
   return owner !== undefined && (pidAlive(owner.pid) || at - (owner.acquired_at ?? 0) < OWNER_TTL_SECONDS);
 }
 
-export function foreignOwner(repo: string, sessionId: string, harness = "claude", at = now()): OwnerRecord | undefined {
+export function foreignOwner(repo: string, sessionId: string, harness: string, at = now()): OwnerRecord | undefined {
   const owner = anyActiveOwner(repo, at);
   return owner && (owner.session_id !== sessionId || owner.harness !== safeHarness(harness)) ? owner : undefined;
 }
@@ -91,13 +90,7 @@ export function anyActiveOwner(repo: string, at = now()): OwnerRecord | undefine
   return {harness, session_id: parts.join(":") || owner, branch: currentBranch(repo) ?? "", pid};
 }
 
-function writerPid(harness: SessionIdentity["harness"]): number {
-  // The Antigravity hook subprocess has no documented session-lifetime PID.
-  if (harness === "antigravity") return 0;
-  return harness === "opencode" ? process.pid : process.ppid;
-}
-
-export function acquireOwner(repo: string, identity: SessionIdentity, _branch = "", at = now(), pid = writerPid(identity.harness)): boolean {
+export function acquireOwner(repo: string, identity: SessionIdentity, _branch = "", at = now(), pid = identity.writerPid ?? process.ppid): boolean {
   if (!identity.sessionId) return !anyActiveOwner(repo, at);
   const harness = safeHarness(identity.harness);
   const legacy = legacyOwner(repo, at);
@@ -126,11 +119,11 @@ export function releaseOwner(repo: string, identity: SessionIdentity): boolean {
 
 export function repositoryName(repo: string): string { return basename(repo); }
 
-export function sessionName(sessionId?: string): string {
-  return (sessionId ?? identityFromEnvironment().sessionId).replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
+export function sessionName(sessionId: string): string {
+  return sessionId.replace(/[^A-Za-z0-9._-]/g, "-") || "anon";
 }
 
-function activeRepoFile(workspaceRoot: string, sessionId?: string): string {
+function activeRepoFile(workspaceRoot: string, sessionId: string): string {
   return join(stateDirectory(workspaceRoot), "active", `${sessionName(sessionId)}.json`);
 }
 
@@ -146,7 +139,7 @@ function activeBinding(path: string, enforceTtl: boolean): { readonly repo: stri
   } catch { return undefined; }
 }
 
-export function recordActiveRepo(workspaceRoot: string, repo: string, sessionId?: string): void {
+export function recordActiveRepo(workspaceRoot: string, repo: string, sessionId: string): void {
   const path = activeRepoFile(workspaceRoot, sessionId);
   try {
     mkdirSync(dirname(path), { recursive: true });
@@ -156,18 +149,18 @@ export function recordActiveRepo(workspaceRoot: string, repo: string, sessionId?
   } catch { /* derived session binding */ }
 }
 
-export function loadActiveRepo(workspaceRoot: string, sessionId?: string): string | undefined {
+export function loadActiveRepo(workspaceRoot: string, sessionId: string): string | undefined {
   return activeBinding(activeRepoFile(workspaceRoot, sessionId), true)?.repo;
 }
 
-export function loadActiveRepoLenient(workspaceRoot: string, sessionId?: string): { readonly repo: string; readonly age: number } | undefined {
+export function loadActiveRepoLenient(workspaceRoot: string, sessionId: string): { readonly repo: string; readonly age: number } | undefined {
   return activeBinding(activeRepoFile(workspaceRoot, sessionId), false);
 }
 
-export function clearActiveRepo(workspaceRoot: string, sessionId?: string): void {
+export function clearActiveRepo(workspaceRoot: string, sessionId: string): void {
   try { unlinkSync(activeRepoFile(workspaceRoot, sessionId)); } catch { /* already absent */ }
 }
 
-export function recordSessionEvent(repo: string, sessionId: string | undefined, kind: string, fields: Record<string, unknown> = {}): void {
+export function recordSessionEvent(repo: string, sessionId: string, kind: string, fields: Record<string, unknown> = {}): void {
   appendLedger(repo, `sessions/${sessionName(sessionId)}`, { ts: Math.round(now() * 10) / 10, kind, ...fields });
 }

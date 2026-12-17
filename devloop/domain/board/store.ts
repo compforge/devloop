@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { configDirectory } from "../../lib/config.js";
 import { Board } from "./model.js";
+import type { SessionIdentity } from "../context/session.js";
 
-export interface BoardSession { readonly harness: string; readonly sessionId: string }
+export type BoardSession = Pick<SessionIdentity, "harness" | "sessionId">;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 
 /**

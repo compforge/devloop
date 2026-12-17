@@ -9,9 +9,10 @@ import type { Info, ToolContext } from "@opencode/plugin/promise/tool";
 import type { Skill } from "@opencode/schema/skill";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "../adapters/opencode/index.js";
-import * as lifecycle from "../adapters/process-hooks.js";
+import * as ledger from "../domain/context/tool-calls.js";
+import * as lifecycle from "../hooks/core/runtime.js";
 import { BoardRuntime } from "../domain/board/runtime.js";
-import { evaluateTool } from "../hooks/core/policy.js";
+import { evaluateTool } from "../adapters/tools.js";
 import { acquireOwner, readOwner } from "../domain/context/session.js";
 
 type Callback = (event: never) => Promise<void> | void;
@@ -107,7 +108,7 @@ describe("OpenCode V2 adapter", () => {
     expect(JSON.stringify(first.system)).toContain("design.md");
     expect(JSON.stringify((await context()).system)).toContain("design.md");
     expect((await context()).system).toHaveLength(1);
-    const board = await BoardRuntime.resolve(root, "ses_a", "opencode");
+    const board = await BoardRuntime.forSession({ cwd: root, sessionId: "ses_a", harness: "opencode" });
     expect(await board?.delta()).toContain("design.md");
     const nextTurn = JSON.stringify((await context()).system);
     expect(nextTurn).toContain("design.md");
@@ -202,9 +203,9 @@ describe("OpenCode V2 adapter", () => {
     await expect(invoke("tool.execute.before", toolEvent("write", input))).rejects.toThrow(/fail-closed/i);
   });
 
-  it.each(["initializeBoard", "recordToolCall"] as const)("preserves admission when %s fails", async (operation) => {
+  it.each(["initializeBoard", "appendToolCall"] as const)("preserves admission when %s fails", async (operation) => {
     if (operation === "initializeBoard") vi.spyOn(lifecycle, operation).mockRejectedValue(new Error("Board unavailable"));
-    else vi.spyOn(lifecycle, operation).mockImplementation(() => { throw new Error("Ledger unavailable"); });
+    else vi.spyOn(ledger, operation).mockImplementation(() => { throw new Error("Ledger unavailable"); });
     acquireOwner(root, { harness: "codex", sessionId: "another" }, "feature", undefined, process.pid);
     await expect(invoke("tool.execute.before", toolEvent("write", { path: "a.ts" }))).rejects.toThrow(/owned/i);
     await expect(invoke("tool.execute.before", toolEvent("shell", { command: "true" }))).resolves.toBeUndefined();

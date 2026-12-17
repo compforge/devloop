@@ -40,7 +40,7 @@ it.each([false, true])("does not infer validation history from legacy records (p
       checks: [{ component: "server", check: "test", scope: "full", reason: "obsolete fallback" }],
     });
   }
-  const output = JSON.stringify(await userPromptOutput({ cwd: root, session_id: "validation-session" }));
+  const output = JSON.stringify(await userPromptOutput({ cwd: root, harness: "claude", sessionId: "validation-session" }));
   expect(output).toContain("[Current repo:");
   expect(output).toContain("Validation history: no retained runs");
   expect(output).not.toMatch(/validation scope|obsolete fallback|legacy-snapshot/);

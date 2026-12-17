@@ -1,6 +1,6 @@
 import { saveSegment, branchSegment } from "../domain/context/store.js";
 import { projectNotes } from "../domain/board/projection.js";
-import { evaluateTool } from "../hooks/core/policy.js";
+import { evaluateTool } from "../adapters/tools.js";
 import { textOf } from "../domain/board/model.js";
 import { BoardStore } from "../domain/board/store.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { inspectCatalog, findGitRoot } from "../domain/repo-layout.js";
 import { PolicyContext } from "../hooks/core/context.js";
 import { evaluate } from "../hooks/core/engine.js";
 import { InspectionError } from "../lib/repokit.js";
-import { endSession } from "../adapters/process-hooks.js";
+import { endSession } from "../hooks/core/runtime.js";
 import { acquireOwner, anyActiveOwner } from "../domain/context/session.js";
 import type { Rule } from "../hooks/core/rule.js";
 
@@ -119,7 +119,7 @@ describe("native repocli organization", () => {
     const identity = { sessionId: "cleanup", harness: "codex" } as const;
     expect(acquireOwner(root, identity, "feature")).toBe(true);
     expect(anyActiveOwner(root)).toBeDefined();
-    await endSession({ cwd: root, session_id: identity.sessionId }, identity.harness);
+    await endSession({ cwd: root, ...identity });
     expect(anyActiveOwner(root)).toBeUndefined();
     expect(toolkit.inspect).not.toHaveBeenCalled();
   });
@@ -130,7 +130,7 @@ describe("native repocli organization", () => {
     const identity = { sessionId: "cleanup-failure", harness: "codex" } as const;
     expect(acquireOwner(root, identity, "feature")).toBe(true);
     vi.mocked(toolkit.listCheckouts).mockImplementationOnce(() => { throw new Error("read failed"); });
-    await endSession({ cwd: root, session_id: identity.sessionId }, identity.harness);
+    await endSession({ cwd: root, ...identity });
     expect(anyActiveOwner(root)).toBeUndefined();
   });
 
@@ -141,7 +141,7 @@ describe("native repocli organization", () => {
     const store = new BoardStore(session);
     await store.transaction("upsert", board => board.upsert({id:"x", scope:"repo", content:"pending"}));
     vi.mocked(toolkit.findCheckout).mockImplementationOnce(() => { throw new Error("cwd unavailable"); });
-    await expect(endSession({cwd:root, session_id:session.sessionId}, session.harness)).rejects.toThrow("cwd unavailable");
+    await expect(endSession({ cwd: root, ...session })).rejects.toThrow("cwd unavailable");
     expect(existsSync(store.path)).toBe(false);
   });
 
@@ -155,7 +155,7 @@ describe("native repocli organization", () => {
     const sentinel = join(metadata, ".devloop", "owner.lock");
     mkdirSync(join(metadata, ".devloop"), { recursive: true });
     writeFileSync(sentinel, JSON.stringify({ harness: identity.harness, session_id: identity.sessionId, pid: process.pid }));
-    await endSession({ cwd: root, session_id: identity.sessionId }, identity.harness);
+    await endSession({ cwd: root, ...identity });
     expect(anyActiveOwner(root)).toBeUndefined();
     expect(existsSync(sentinel)).toBe(true);
   });

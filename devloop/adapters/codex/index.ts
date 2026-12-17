@@ -1,9 +1,4 @@
-import { preToolDecision, type HookPayload, type ProcessHookAdapter } from "../hook-payload.js";
-
-/** Codex's process-hook dialect mapped onto the shared policy core. */
-export function evaluateCodexPreTool(payload: HookPayload): Promise<Record<string, unknown>> {
-  return preToolDecision(payload, "codex");
-}
+import type { HookPayload, ProcessHookAdapter } from "../hook-payload.js";
 
 /** Codex reports failed executions through PostToolUse as well as successful ones. */
 export function codexToolFailed(payload: HookPayload): boolean {
@@ -23,5 +18,5 @@ export function codexToolFailed(payload: HookPayload): boolean {
 
 export const codexProcessAdapter: ProcessHookAdapter = {
   harness: "codex",
-  preTool: evaluateCodexPreTool,
+  toolFailed: codexToolFailed,
 };

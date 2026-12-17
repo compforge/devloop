@@ -1,8 +1,6 @@
 import { Board } from "./model.js";
-export interface BoardSession {
-    readonly harness: string;
-    readonly sessionId: string;
-}
+import type { SessionIdentity } from "../context/session.js";
+export type BoardSession = Pick<SessionIdentity, "harness" | "sessionId">;
 /**
  * @spec Each harness/session has one Board across cwd, repo and branch changes.
  * @spec Updates and consumes reload under a process-shared lock and commit by atomic rename.

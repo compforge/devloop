@@ -11,7 +11,7 @@
         "source": "local",
         "path": "./devloop"
       },
-      "description": "Dev-loop workflow: git/PR + lint/test + workspace-aware state injection + execution-level hard intercepts for Codex.",
+      "description": "Dev-loop workflow: git/PR + lint/test + workspace-aware state injection + execution-level hard intercepts for Codex and TRAE CLI.",
       "author": {
         "name": "compforge",
         "url": "https://github.com/compforge"

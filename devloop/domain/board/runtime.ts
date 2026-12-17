@@ -1,11 +1,15 @@
 import { findGitRoot } from "../repo-layout.js";
 import { findContainingWorkspace } from "../workspace.js";
-import { loadActiveRepo, loadActiveRepoLenient, recordSessionEvent, identityFromEnvironment } from "../context/session.js";
+import { loadActiveRepo, loadActiveRepoLenient, recordSessionEvent, type CodingSession } from "../context/session.js";
 import { WorkspaceContext } from "../context/workspace.js";
 import { projectNotes } from "./projection.js";
 import { BoardStore, type BoardSession } from "./store.js";
 
 export type PromptTrigger = "session_start" | "user_prompt";
+
+export function boardSession({ harness, sessionId }: CodingSession): BoardSession {
+  return { harness, sessionId: sessionId || "anon" };
+}
 
 /** Harness facade: producers select relevant IDs; the Board only merges and consumes notes. */
 export class BoardRuntime {
@@ -13,21 +17,23 @@ export class BoardRuntime {
   constructor(readonly root: string, readonly session: BoardSession, readonly workspace?: WorkspaceContext,
     readonly repo?: string, readonly staleHours?: number) { this.store = new BoardStore(session); }
 
-  static async resolve(cwd: string, sessionId?: string, harness = "claude"): Promise<BoardRuntime | undefined> {
+  static async forSession(input: CodingSession): Promise<BoardRuntime | undefined> {
+    const { cwd } = input;
+    const session = boardSession(input);
     let workspaceRoot = findContainingWorkspace(cwd);
     let repo = findGitRoot(cwd);
     let staleHours: number | undefined;
     if (!workspaceRoot && repo) workspaceRoot = findContainingWorkspace(repo);
     const workspace = workspaceRoot ? WorkspaceContext.load(workspaceRoot) : undefined;
     if (!repo && workspaceRoot) {
-      repo = loadActiveRepo(workspaceRoot, sessionId);
+      repo = loadActiveRepo(workspaceRoot, session.sessionId);
       if (!repo) {
-        const lenient = loadActiveRepoLenient(workspaceRoot, sessionId);
+        const lenient = loadActiveRepoLenient(workspaceRoot, session.sessionId);
         repo = lenient?.repo; staleHours = lenient ? lenient.age / 3_600 : undefined;
       }
     }
     const root = workspaceRoot ?? repo;
-    return root ? new BoardRuntime(root, {harness, sessionId:sessionId || identityFromEnvironment().sessionId || "anon"}, workspace, repo, staleHours) : undefined;
+    return root ? new this(root, session, workspace, repo, staleHours) : undefined;
   }
 
   private async read(mode: "text" | "delta", trigger: PromptTrigger): Promise<string> {

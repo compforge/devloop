@@ -87,7 +87,8 @@ dsh plugin --profile headless add ./devloop ./code-taste ./quality ./aide
 
 Keep the linked directories in place and restart the profile. Each bundle registers its
 own skills. `devloop` also mounts Board and tool guards. `aide` exposes the `context`
-skill through `aidecli` without the Codex message capture hooks. Remove a bundle by
+skill and records human prompts and final replies through `aidecli`. See the
+[Aide setup](./aide/README.md) for authentication. Remove a bundle by
 package name, e.g. `dsh plugin --profile headless remove @compforge/quality`.
 
 For Desktop, initialize the app once, quit it fully and run the same install command
@@ -187,7 +188,7 @@ Start a new session after updating so the runtime reloads hooks and skills. User
 | `devloop` | Controlled PR/MR development lifecycle across coding harnesses | [README](./devloop/README.md) |
 | `code-taste` | Engineering judgment for architecture, boundaries, naming, maintainability, and review | [README](./code-taste/README.md) |
 | `quality` | Operate project-owned E2E, performance, and agent trajectory quality capabilities | [README](./quality/README.md) |
-| `aide` | Read Aide context on DSH and Codex, with message capture on Codex | [README](./aide/README.md) |
+| `aide` | Read Aide context and record conversations on DSH and Codex | [README](./aide/README.md) |
 | `example` | Placeholder demonstrating the multi-plugin marketplace layout | [README](./example/README.md) |
 
 ## Documentation

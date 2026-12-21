@@ -1,8 +1,10 @@
 {
   "name": "@compforge/aide",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "files": [
     "cordis.patch.yml",
+    "core/input.mjs",
+    "adapters/dsh.mjs",
     "skills/"
   ],
   "engines": {

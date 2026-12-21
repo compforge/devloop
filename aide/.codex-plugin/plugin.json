@@ -1,7 +1,7 @@
 {
   "name": "aide",
-  "version": "0.1.8",
-  "description": "Consult Aide context and record user-facing Codex messages as Aide Inputs.",
+  "version": "0.1.9",
+  "description": "Consult Aide context and record human prompts and final replies as Aide Inputs.",
   "author": {
     "name": "compforge",
     "url": "https://github.com/compforge"

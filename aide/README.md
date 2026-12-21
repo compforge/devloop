@@ -1,20 +1,27 @@
 # Aide
 
-Think of Aide as a personal assistant who keeps up with your work across connected systems. When you’d ask “Has anyone looked into this?” or “What did we decide?”, Codex can check Aide’s records for you. Sometimes there’s an answer, sometimes just a lead, and sometimes nothing yet.
+The Aide plugin lets Codex and DeepSeek Harness (DSH) consult your Aide records and contribute conversations to them. The `context` skill can look up a decision, find who owns a follow-up, or check for updates when you resume an investigation. Run `aidecli fs -h` to explore the catalogs.
 
-Suppose you say “Let’s pick up yesterday’s failed import.” Aide might have a teammate’s note about an overnight fix. Codex can follow that lead and check the latest import run. If Aide has no update, Codex can still go straight to the run logs.
+## Setup
 
-On Codex, the plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
+Use Aide server 0.4.29 and `aidecli` 0.1.12 or newer together with this plugin. These versions use the same authenticated conversation format. Install the CLI with `make -C cli install` in an Aide checkout. Make sure each host can find `aidecli` on PATH, including the desktop application.
 
-## DeepSeek Harness
+Configure `~/.aide/cli.json` or set `AIDE_FS_TOKEN` and either `AIDE_PORT` (loopback, default 7433) or `AIDE_BASE_URL` (HTTPS). Both lookup and submission require the token. Check access with `aidecli fs ls /`.
 
-From the marketplace checkout, run `dsh plugin --profile headless add ./aide` and restart
-the profile. Use the `context` skill with a configured `aidecli` on PATH. This bundle
-only provides lookup instructions. Prompt and reply capture is specific to Codex.
+### DeepSeek Harness
 
-## Codex setup
+From a stable marketplace checkout, install the plugin in each profile you use. For Desktop, initialize and quit the app first, then use [its bundled CLI](../README.md#deepseek-harness).
 
-Use Node.js 22.18+ and install the Go client from an Aide checkout with `make -C cli install`. The binary on the Codex process's PATH must support `aidecli input submit --stdin --authenticated`. Set `AIDE_PORT` for the loopback Aide endpoint (default 7433) and `AIDE_FS_TOKEN` for FS reads and participant attribution. The CLI also reads `~/.aide/cli.json` and supports an HTTPS endpoint. An SSH tunnel can supply the local endpoint.
+```sh
+dsh plugin --profile headless add ./aide
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add ./aide
+```
+
+DSH links the directory. Keep it in place and restart the profile. The plugin listens for new session events. It submits the owner's text, then sends the final reply only when the turn completes. Submissions run asynchronously in order within each session.
+
+### Codex
+
+Use Node.js 22.18+.
 
 ```sh
 codex plugin marketplace add https://github.com/compforge/devloop.git
@@ -24,23 +31,25 @@ codex plugin add aide@devloop
 Trust the plugin hooks in `/hooks` if prompted. Prompt capture starts when the plugin hook is active. To capture final replies, configure the top-level `notify` in `~/.codex/config.toml` once. Substitute an absolute path to the adapter in a stable devloop checkout. Restart Codex after setup.
 
 ```toml
-notify = ["node", "/absolute/path/to/devloop/aide/hooks/observe.mts", "notify"]
+notify = ["node", "/absolute/path/to/devloop/aide/adapters/codex.mts", "notify"]
 ```
 
 If a notifier is already configured, append its original argv after `"notify"`. For example, an existing `["my-notifier", "--desktop"]` becomes:
 
 ```toml
-notify = ["node", "/absolute/path/to/devloop/aide/hooks/observe.mts", "notify", "my-notifier", "--desktop"]
+notify = ["node", "/absolute/path/to/devloop/aide/adapters/codex.mts", "notify", "my-notifier", "--desktop"]
 ```
 
 The adapter forwards the original notification payload to that command. Restore the original setting when removing the plugin.
 
-## Using it
+A local marker under `$CODEX_HOME/aide/turns` pairs the final notification with the main thread's prompt hook. When upgrading, update the adapter path in `notify` and keep any existing notifier arguments.
 
-When you ask what others have been working on, who owns a follow-up, or what the team decided, the skill directs Codex to check Aide first, even if you don’t mention it. It also prompts Codex to check for updates when resuming work and to consult relevant topics before design decisions, non-trivial changes, or investigations of recurring issues.
+## What reaches Aide
 
-You can invoke `aide:context` directly to look up a decision or note. Run `aidecli fs -h` to explore the available catalogs and search options.
+Each human message and each completed final reply becomes a separate Input. An interrupted turn can have only a question. Tool activity, progress, reasoning, injected context and subagent messages stay local.
 
-The producer sends `me → codex` as `sent` and `codex → me` as `received`. Both Inputs have `attention: "deferred"` so Aide can batch these development records under the Topic policy. Install the Aide server and CLI with support for authenticated Codex host observations before upgrading the plugin. Each Input carries the plugin host OS and hostname (IP fallback). Aide links the existing Me and a Person named `codex-{os}-{hostname or IP}`. The installation ID in `$CODEX_HOME/aide/installation-id` is shared across workspaces and survives hostname changes. The plugin derives an opaque `topicKey` from the real workspace directory and uses its basename as the suggested Topic name. A local turn marker under `$CODEX_HOME/aide/turns` pairs the user-level notification with an active main-thread plugin hook. Aide receives the workspace key and display name. Session IDs, turn IDs and transcript paths stay local.
+The plugin sends `id`, `sender`, `receiver`, `text` and optional `topicKey` and `topicName` through `aidecli input submit --stdin`. Aide links `me` to the local user and identifies each open-source Agent/Harness product by its name (`codex` or `dsh`) across installations. It infers direction from the participants and schedules both messages as `deferred`.
 
-An interrupted turn can have just a question. Submissions have a three-second timeout per attempt and retry an uncertain receipt once with the same event ID. A rejected Input (including text above Aide's size limit) or exhausted retry is reported on stderr. Message bodies are neither truncated nor queued on disk.
+A hash of the real workspace path groups both products under the same Topic. The directory basename supplies its suggested name. The plugin keeps absolute paths, host details, session IDs and turn IDs out of the message metadata.
+
+Each submission has a three-second timeout and one retry for an uncertain receipt, using the same message ID. The plugin reports failures without logging message bodies. It skips empty text, preserves the complete submitted text and keeps no on-disk message queue.

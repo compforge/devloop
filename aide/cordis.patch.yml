@@ -13,3 +13,5 @@
             ),
             'skills'
           )
+    - id: aide-dialogue
+      name: './adapters/dsh.mjs'

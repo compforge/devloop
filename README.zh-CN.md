@@ -126,7 +126,7 @@ npm ci --prefix devloop --omit=dev
 dsh plugin --profile headless add ./devloop ./code-taste ./quality ./aide
 ```
 
-DSH 链接这些目录，请保留它们并重启对应 profile。每个包独立注册 skills，`devloop` 还提供 Board 和工具守卫。`aide` 通过 `aidecli` 提供 `context` 查询，消息采集仅在 Codex 启用。卸载时指定包名，例如 `dsh plugin --profile headless remove @compforge/quality`。
+DSH 链接这些目录，请保留它们并重启对应 profile。每个包独立注册 skills，`devloop` 还提供 Board 和工具守卫。`aide` 通过 `aidecli` 提供 `context` 查询，并记录人的提问与 DSH 的最终答复，配置要求见 [Aide](./aide/README.md)。卸载时指定包名，例如 `dsh plugin --profile headless remove @compforge/quality`。
 
 桌面版首次启动后请完全退出，使用应用自带的 CLI（macOS 为 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"`）将上述安装命令中的 profile 改为 `desktop`，安装后重新打开应用。若 Electron 与命令行 Node.js 的 ABI 不同，请单独准备一份 `devloop`，按桌面版的 Electron 版本重新编译 `fs-ext` 后再链接。运行 `make test-dsh` 可用临时 profile 验证命令行版，无需模型密钥。
 
@@ -166,7 +166,7 @@ opencode 仍是占位，等其 plugin / hook 协议接入后再启用。
 | `devloop` | 面向 AI 编码的受控 PR/MR 生命周期：repo/branch 入口、受影响 Component 验证、commit/push/PR、实时状态与执行级护栏（Claude + Codex + TRAE CLI；GitHub + GitLab） | [devloop/README.md](./devloop/README.md) |
 | `code-taste` | 架构、边界、命名、可维护性、文档与 Code Review 判断 | [code-taste/README.md](./code-taste/README.md) |
 | `quality` | 执行项目已有的 E2E 与 Agent 轨迹质量能力 | [quality/README.md](./quality/README.md) |
-| `aide` | 在 Codex 中按需查阅 Aide 上下文，记录人的提问与最终答复 | [README](./aide/README.md) |
+| `aide` | 在 Codex 和 DSH 中按需查阅 Aide 上下文，记录人的提问与最终答复 | [README](./aide/README.md) |
 | `example` | 占位 plugin，演示多 plugin marketplace 结构 | [example/README.md](./example/README.md) |
 
 ## 新增 plugin

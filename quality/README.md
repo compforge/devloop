@@ -84,6 +84,12 @@ codex plugin marketplace add https://github.com/compforge/devloop.git
 codex plugin add quality@devloop
 ```
 
+DeepSeek Harness (from the marketplace checkout)
+
+```sh
+dsh plugin --profile headless add ./quality
+```
+
 Start a new session after installation so the agent can discover the bundled skill.
 
 ## Use

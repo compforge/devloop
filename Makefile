@@ -4,11 +4,12 @@
 PYTHON ?= python3
 
 
-.PHONY: help format lint test check-all typecheck bump-version
+.PHONY: help format lint test test-dsh check-all typecheck bump-version
 
 help:
 	@echo "Targets:"
 	@echo "  test (marketplace indexes) / check-all (all Components)"
+	@echo "  test-dsh (installed DSH and pnpm, no API key)"
 	@echo "  format / lint"
 	@echo "  make -C devloop build"
 	@echo "  typecheck"
@@ -28,6 +29,8 @@ lint:
 	$(PYTHON) scripts/check_marketplace.py
 test:
 	$(PYTHON) -m unittest discover -s scripts/tests
+test-dsh:
+	node scripts/tests/dsh-host.mjs
 check-all:
 	$(MAKE) lint test
 	$(MAKE) -C aide lint test

@@ -1,12 +1,18 @@
-# Aide for Codex
+# Aide
 
 Think of Aide as a personal assistant who keeps up with your work across connected systems. When you’d ask “Has anyone looked into this?” or “What did we decide?”, Codex can check Aide’s records for you. Sometimes there’s an answer, sometimes just a lead, and sometimes nothing yet.
 
 Suppose you say “Let’s pick up yesterday’s failed import.” Aide might have a teammate’s note about an overnight fix. Codex can follow that lead and check the latest import run. If Aide has no update, Codex can still go straight to the run logs.
 
-The plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
+On Codex, the plugin also submits each human prompt and each final reply as two independent Aide Inputs. Tool activity, progress updates and subagent messages stay local.
 
-## Setup
+## DeepSeek Harness
+
+From the marketplace checkout, run `dsh plugin --profile headless add ./aide` and restart
+the profile. Use the `context` skill with a configured `aidecli` on PATH. This bundle
+only provides lookup instructions. Prompt and reply capture is specific to Codex.
+
+## Codex setup
 
 Use Node.js 22.18+ and install the Go client from an Aide checkout with `make -C cli install`. The binary on the Codex process's PATH must support `aidecli input submit --stdin --authenticated`. Set `AIDE_PORT` for the loopback Aide endpoint (default 7433) and `AIDE_FS_TOKEN` for FS reads and participant attribution. The CLI also reads `~/.aide/cli.json` and supports an HTTPS endpoint. An SSH tunnel can supply the local endpoint.
 

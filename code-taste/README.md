@@ -34,6 +34,12 @@ codex plugin marketplace add https://github.com/compforge/devloop.git
 codex plugin add code-taste@devloop
 ```
 
+DeepSeek Harness (from the marketplace checkout)
+
+```sh
+dsh plugin --profile headless add ./code-taste
+```
+
 Start a new session after installation so the agent can discover the bundled skill.
 
 ## Use

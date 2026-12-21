@@ -76,13 +76,27 @@ Then trust the devloop hooks in `/hooks` and start a new session. TRAE reuses `h
 
 ### DeepSeek Harness
 
-The native Cordis bundle targets DSH `0.1.6-alpha.1`. Install it into the profile where devloop should run. This example uses the built-in `headless` profile; replace it with another profile name when needed:
+From the marketplace checkout, link any combination of these bundles into a DSH profile
+(tested with `0.3.0-rc.4` and pnpm). The first command prepares the native runtime and is
+only needed for `devloop`.
 
-```console
-npx --yes @deepseek-ai/dsh@0.1.6-alpha.1 plugin --profile headless add @compforge/devloop
+```sh
+npm ci --prefix devloop --omit=dev
+dsh plugin --profile headless add ./devloop ./code-taste ./quality ./aide
 ```
 
-The package declares its DSH bundle layer, exposes its bundled skills, and mounts `@compforge/devloop/dsh` automatically. It registers directly on DSH lifecycle and tool events; it does not shell out through the Claude/Codex hook protocol. Remove it with `npx --yes @deepseek-ai/dsh@0.1.6-alpha.1 plugin --profile headless remove @compforge/devloop`. If the matching DSH version is installed globally, the shorter `dsh` command is equivalent.
+Keep the linked directories in place and restart the profile. Each bundle registers its
+own skills. `devloop` also mounts Board and tool guards. `aide` exposes the `context`
+skill through `aidecli` without the Codex message capture hooks. Remove a bundle by
+package name, e.g. `dsh plugin --profile headless remove @compforge/quality`.
+
+For Desktop, initialize the app once, quit it fully and run the same install command
+with `--profile desktop` using the CLI bundled with Desktop (on macOS,
+`"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"`).
+Reopen the app after installation. Its Electron runtime can require a different
+`fs-ext` binary. In that case use a separate copy of `devloop` and rebuild `fs-ext`
+against the bundled Electron version before linking it. Run `make test-dsh` to exercise
+the CLI in a temporary profile without a model key.
 
 ### OpenCode V2
 
@@ -170,10 +184,10 @@ Start a new session after updating so the runtime reloads hooks and skills. User
 
 | Plugin | Purpose | Documentation |
 |---|---|---|
-| `devloop` | Controlled PR/MR development lifecycle for Claude Code, Codex, and TRAE CLI | [README](./devloop/README.md) |
+| `devloop` | Controlled PR/MR development lifecycle across coding harnesses | [README](./devloop/README.md) |
 | `code-taste` | Engineering judgment for architecture, boundaries, naming, maintainability, and review | [README](./code-taste/README.md) |
 | `quality` | Operate project-owned E2E, performance, and agent trajectory quality capabilities | [README](./quality/README.md) |
-| `aide` | Read Aide context and capture user-facing Codex messages | [README](./aide/README.md) |
+| `aide` | Read Aide context on DSH and Codex, with message capture on Codex | [README](./aide/README.md) |
 | `example` | Placeholder demonstrating the multi-plugin marketplace layout | [README](./example/README.md) |
 
 ## Documentation

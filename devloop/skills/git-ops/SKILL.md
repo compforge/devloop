@@ -8,7 +8,7 @@ Do not replace these workflows with raw Git mutations or provider-specific API c
 Before invoking repocli, read [its result and recovery contract](../../references/repocli.md#command-results-and-recovery).
 
 `<PLUGIN_ROOT>` is the installed plugin directory: `${CLAUDE_PLUGIN_ROOT}` on Claude Code,
-`${PLUGIN_ROOT}` on Codex, TRAE CLI and OpenCode V2 (TRAE also accepts `${CLAUDE_PLUGIN_ROOT}`). On Antigravity, use the installed devloop path from `agy plugin list --json`. Run Python entrypoints through
+`${PLUGIN_ROOT}` on Codex, TRAE CLI and OpenCode V2 (TRAE also accepts `${CLAUDE_PLUGIN_ROOT}`). On DSH, use `$DSH_PROFILE_DIR/node_modules/@compforge/devloop`. On Antigravity, use the installed devloop path from `agy plugin list --json`. Run Python entrypoints through
 `<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/<name>.py` for their locked dependencies.
 
 ## Task boundaries

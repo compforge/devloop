@@ -6,6 +6,13 @@ import Schema from "@deepseek-ai/schemastery";
 import { beginTool, BoardRuntime, decisionMessage, endSession, finishTool, initializeBoard } from "../../core.js";
 import { toolCall } from "../tools.js";
 
+// @why DSH Session v4 rejects the legacy generic plugin source at message admission.
+declare module "@deepseek-ai/dsh-llm" {
+  interface MessageSourceMap {
+    devloop: { kind: "devloop" };
+  }
+}
+
 export const name = "devloop";
 // The adapter only registers listeners, but those listeners belong to the agent/tool
 // runtimes. Declaring both owners keeps Cordis from activating this plugin while the
@@ -36,7 +43,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     BoardRuntime.forSession(sessionFor(agent));
   const contextMessage = (content: string) => createUserMessage({
     content: [{ type: "text", text: content }],
-    source: { kind: "plugin", plugin: name },
+    source: { kind: name },
   });
 
   ctx.on("agent/created", async ({ agent, source }) => {

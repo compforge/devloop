@@ -1,0 +1,16 @@
+{
+  "name": "@compforge/code-taste",
+  "version": "0.0.23",
+  "files": [
+    "cordis.patch.yml",
+    "skills/"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

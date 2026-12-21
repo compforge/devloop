@@ -42,13 +42,15 @@ afterEach(async () => {
 });
 
 function preStep(decision: PreStepDecision): Promise<PreStepDecision> {
-  return ctx.waterfall("agent/pre-step", {
+  const payload = {
     agent,
     messages: decision.kind === "enter" ? decision.messages : [],
     turn: 1,
     step: 1,
     signal: new AbortController().signal,
-  }, async () => decision);
+    modelSelection: { provider: "test", model: "test" },
+  };
+  return ctx.waterfall("agent/pre-step", payload, async () => decision);
 }
 
 describe("DSH lifecycle", () => {
@@ -60,7 +62,7 @@ describe("DSH lifecycle", () => {
 
     expect(observedDuringCreation).toBe(1);
     expect(injected).toHaveLength(1);
-    expect(injected[0]).toMatchObject({ role: "user", source: { kind: "plugin", plugin: "devloop" } });
+    expect(injected[0]).toMatchObject({ role: "user", source: { kind: "devloop" } });
     expect(JSON.stringify(injected[0]?.content)).toContain("design.md");
   });
 
@@ -77,7 +79,7 @@ describe("DSH lifecycle", () => {
   });
 
   it("preserves the Goal request-series boundary while appending Board context", async () => {
-    const prompt = createUserMessage({ content: [{ type: "text", text: "Continue the goal" }], source: { kind: "plugin", plugin: "goal" } });
+    const prompt = createUserMessage({ content: [{ type: "text", text: "Continue the goal" }], source: { kind: "user" } });
     const downstream: PreStepDecision = { kind: "enter", messages: [prompt], startsRequestSeries: true };
 
     const result = await preStep(downstream);
@@ -86,7 +88,7 @@ describe("DSH lifecycle", () => {
     if (result.kind !== "enter") throw new Error("Expected an admitted step");
     expect(result.messages).toHaveLength(2);
     expect(result.messages[0]).toBe(prompt);
-    expect(result.messages[1]).toMatchObject({ role: "user", source: { kind: "plugin", plugin: "devloop" } });
+    expect(result.messages[1]).toMatchObject({ role: "user", source: { kind: "devloop" } });
     expect(downstream.messages).toEqual([prompt]);
   });
 
@@ -95,7 +97,7 @@ describe("DSH lifecycle", () => {
     expect(await preStep(rejected)).toBe(rejected);
 
     const admitted = await preStep({ kind: "enter", messages: [] });
-    expect(admitted).toMatchObject({ kind: "enter", messages: [expect.objectContaining({ source: { kind: "plugin", plugin: "devloop" } })] });
+    expect(admitted).toMatchObject({ kind: "enter", messages: [expect.objectContaining({ source: { kind: "devloop" } })] });
   });
 
   it("returns the downstream decision unchanged when no Board context is due", async () => {

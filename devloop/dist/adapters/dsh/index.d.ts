@@ -1,5 +1,12 @@
 import type { Context } from "@deepseek-ai/cordis";
 import Schema from "@deepseek-ai/schemastery";
+declare module "@deepseek-ai/dsh-llm" {
+    interface MessageSourceMap {
+        devloop: {
+            kind: "devloop";
+        };
+    }
+}
 export declare const name = "devloop";
 export declare const inject: readonly string[];
 export interface Config {

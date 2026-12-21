@@ -117,6 +117,19 @@ traecli plugin install devloop@devloop
 
 安装后新开 session，并在 `/hooks` 中信任 devloop hooks。TRAE 与 Codex 共用 `devloop/hooks/hooks.codex.json`：TRAE 会替换命令中的 `__PLUGIN_DIR__` 占位符为 hooks 目录绝对路径，runtime 据此判别宿主；会话身份使用 TRAE 自己的 thread id。实测契约与限制见 [TRAE CLI adapter](./devloop/docs/harness-adapters.md#trae-cli)。
 
+### DeepSeek Harness
+
+在 marketplace 仓库根目录执行，按需保留要安装的目录。以下命令使用 DSH `0.3.0-rc.4` 和 pnpm。第一步只在安装 `devloop` 时需要。
+
+```sh
+npm ci --prefix devloop --omit=dev
+dsh plugin --profile headless add ./devloop ./code-taste ./quality ./aide
+```
+
+DSH 链接这些目录，请保留它们并重启对应 profile。每个包独立注册 skills，`devloop` 还提供 Board 和工具守卫。`aide` 通过 `aidecli` 提供 `context` 查询，消息采集仅在 Codex 启用。卸载时指定包名，例如 `dsh plugin --profile headless remove @compforge/quality`。
+
+桌面版首次启动后请完全退出，使用应用自带的 CLI（macOS 为 `"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"`）将上述安装命令中的 profile 改为 `desktop`，安装后重新打开应用。若 Electron 与命令行 Node.js 的 ABI 不同，请单独准备一份 `devloop`，按桌面版的 Electron 版本重新编译 `fs-ext` 后再链接。运行 `make test-dsh` 可用临时 profile 验证命令行版，无需模型密钥。
+
 ### 更新 devloop
 
 Claude Code：

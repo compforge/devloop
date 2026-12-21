@@ -24,7 +24,7 @@ export function apply(ctx, config = {}) {
     const boardFor = (agent) => BoardRuntime.forSession(sessionFor(agent));
     const contextMessage = (content) => createUserMessage({
         content: [{ type: "text", text: content }],
-        source: { kind: "plugin", plugin: name },
+        source: { kind: name },
     });
     ctx.on("agent/created", async ({ agent, source }) => {
         const board = (await initializeBoard(sessionFor(agent))).runtime ?? await boardFor(agent);

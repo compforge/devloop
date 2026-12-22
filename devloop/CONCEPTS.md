@@ -95,7 +95,7 @@ Board 展示历史执行事实，提交门禁负责实时有效性。旧记录�
 AGENTS.md 是文字知识源；`.devloop/*.json` 是由 hooks / scripts 维护的结构化运行态，不保存 AGENTS.md 正文。
 
 - Workspace 级：`<workspace_root>/.devloop/context.json`，保存 workspace AGENTS.md 的 References + 文件系统自发现的 subproject 清单（叠加 AGENTS.md 表润色，symlink 子项目附 canonical 路径映射）；`active/<session_id>.json` **一 session 一文件**保存该 session 绑定的最近活跃 repo（脚本在 workspace 根被调用时的解析兜底）——这是 session 态而非 workspace 态，owner 即 session，按 writer-owner 铁律落盘零例外；多 session 各干各的仓互不劫持。语义与生命周期见〈Session 运行态〉。
-- Repo 级按 owner 保存工作流状态：repo 域保留 `agents.json` 知识缓存及 observability ledgers；branch 域保存 `review.json` 等任务证据。Repository metadata、branch/checkout 观测、创建来源与 remote tips 归 RepoKit；validation 执行历史也由 RepoKit 管理。`RepoContext` 查询这些事实形成内存视图，不复制到 `.devloop`。RepoKit 维护每个 checkout 的 writer，一次性 `commit_msg` 留在各 worktree 的 `.devloop`；主仓 `tmp/` 存进程间临时文件。连续 review history 从 Forge comments 派生。见 [分支状态与决策边界](docs/branch-state.md)。
+- Repo 级按 owner 保存工作流状态：repo 域保留 `agents.json` 知识缓存及 observability ledgers；branch 域保存 `review.json` 等任务证据。Repository metadata、branch/checkout 观测、创建来源与 remote tips 归 RepoKit；validation 执行历史也由 RepoKit 管理。`RepoContext` 查询这些事实形成内存视图，不复制到 `.devloop`。RepoKit 维护每个 checkout 的 writer，一次性 `commit_msg` 留在各 worktree 的 `.devloop`。连续 review history 从 Forge comments 派生。见 [分支状态与决策边界](docs/branch-state.md)。
 
 ### Board Note 与消费
 

@@ -10,8 +10,9 @@
 - `[]`、`false`、`0` 和空字符串都是显式值，不算缺失，不继续向上补全。
 - 继承只决定配置值，不改变验证、review 等动作的执行目录。
 
-例如主仓库配置了提交前验证和 MR 后 review，worktree 只配置 `pre_commit: []`，最终会关闭
-提交前的自动动作，但保留继承的 `post_commit: ["review"]`。
+例如主仓库设置了 `review.tool` 和 `review.route_severity_below`，worktree 只改动
+`review.tool`，则仍会继承主仓库设置的评论分流阈值。配置只影响显式运行的 review。
+旧配置中的 `lifecycle` 不参与提交或推送，可直接移除。
 
 ## 配置来源
 
@@ -25,12 +26,12 @@
 主仓库由 Git 识别，不靠 worktree 路径猜测。因此 worktree 即使放在主仓库目录外，也能继承
 主仓库配置。没有 Git 身份的普通目录仍沿物理祖先目录查找配置。
 
-`lifecycle`、`arch` 支持 `default/repos` 写法。每个配置文件内部先取 `default`，再叠加
+`arch` 支持 `default/repos` 写法。每个配置文件内部先取 `default`，再叠加
 `repos[<主仓库绝对路径>]` 和 `repos[<当前 checkout 绝对路径>]`，然后才与下一层文件合并。
-因此 worktree 本地文件里的 `lifecycle.default.pre_commit`，也能覆盖全局文件中的仓库专属值。
+因此 worktree 本地文件里的 `arch.default.enabled`，也能覆盖全局文件中的仓库专属值。
 这只是同一来源内选择策略的写法，不改变“更近的来源优先”的统一规则。
 
-公共 loader 返回有效配置；`lifecycle`、`arch` 的有效策略位于返回值的 `default` 中。
+公共 loader 返回有效配置；`arch` 的有效策略位于返回值的 `default` 中。
 调用方不再自行重新叠加 `repos`，避免把已经覆盖的全局值加回来。保存和更新配置只写用户级
 原始配置，不把局部覆盖或解析结果写回全局。
 

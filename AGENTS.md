@@ -47,7 +47,7 @@ devloop/                              # ← 仓库根（marketplace）
 │   ├── lib/                          #     TS 共享技术 seam
 │   ├── hooks/                        #     command hook 注册、启动入口与 core 策略实现
 │   ├── scripts/                      #     skill-owned Python workflow 及其私有 domain
-│   ├── config/                       #     用户配置模板（config.json：workspaces / lifecycle / review）
+│   ├── config/                       #     用户配置模板（config.json：workspaces / review / arch）
 │   └── README.md / AGENTS.md / CONCEPTS.md
 │
 ├── code-taste/                       # plugin: 架构、边界、命名与可维护性判断（skill-only）

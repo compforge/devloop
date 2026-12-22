@@ -64,7 +64,8 @@ Git 和 Forge 程序调用使用原生 RepoKit toolkit，连接配置由 `lib/co
 ## 与需求级闭环的边界
 
 devloop 拥有 coding harness 内部的开发小闭环：分支开发、验证、commit/push、创建 PR/MR、
-产出 review 以及执行级护栏。它会留下可持续观察的开发事实，但不拥有 Requirement 身份、跨仓
+按需[运行 review](./devloop/skills/review/SKILL.md) 以及执行级护栏。提交、推送和 PR/MR 操作不会自动启动 review。
+devloop 会留下可持续观察的开发事实，但不拥有 Requirement 身份、跨仓
 编排、长期调度或会话唤醒；这些职责属于 Baton 及其
 [ReqLoop Marketplace](https://github.com/compforge/reqloop)。ReqLoop 可以观察 devloop 的产出，
 但 devloop 不再为需求级闭环建立第二套控制面。

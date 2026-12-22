@@ -5,7 +5,7 @@ repo/branch/working-tree domain split (see `store.py`) is the FILESYSTEM's axis 
 land, which concurrency invariant holds); a code module like `RepoContext` deliberately spans
 two storage domains to present one cohesive view. Families:
 - primitives  — `store.py`: the shared DISK — storage-domain resolvers (`state_dir` /
-  `worktree_state_dir` / `branch_segment` / `tmp_dir`) + the two persistence disciplines
+  `worktree_state_dir` / `branch_segment`) + the two persistence disciplines
   (`save_segment` overwrite / `append_jsonl` ledger); `base.py`: the shared VOCABULARY —
   leaves (`Reference` / `AgentsMd` / `Cadence`), re-exported forge domain, constants, time.
 - views       — `repo.py`: `RepoContext`, segment files merged into one OBSERVED/DISPLAY view;

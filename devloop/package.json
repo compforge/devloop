@@ -1,6 +1,6 @@
 {
   "name": "@compforge/devloop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Shared dev-loop runtime with Claude Code, Codex, TRAE CLI, DeepSeek Harness, OpenCode V2, and Antigravity adapters.",
   "type": "module",
   "engines": {

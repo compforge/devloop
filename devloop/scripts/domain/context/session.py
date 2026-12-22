@@ -65,9 +65,8 @@ def record_session_event(repo_dir: str | Path, session_id: str | None,
     observability write must never cost the caller's real work.
 
     Which ledgers do NOT belong here, and why the `kind` field doesn't make them fit:
-    - `review-history.jsonl` — run-level review metrics written by a detached process with no
-      session id. It is observability only; continuous review history is re-derived from Forge
-      comments, never from this local ledger.
+    - `review-history.jsonl` — run-level review metrics independent of the coding session.
+      Continuous review history is re-derived from Forge comments, never from this local ledger.
     The test isn't "is it append-only jsonl" — it's WHO OWNS the lifetime, and whether anything
     reads it. A ledger devloop consumes cannot live somewhere callers are told to truncate freely.
     """

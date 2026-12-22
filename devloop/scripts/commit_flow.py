@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Managed commit/push transactions; the AI invokes PR and validation CLI commands.
 
-+spec=`This workflow does not create/update PRs or execute project validation.`
++spec=`This workflow does not create/update PRs, run project validation, or start a review.`
 +link=`component://docs/repository.md`
 
 Branch protection, checkout ownership and exact staging selection remain live checks.
@@ -13,7 +13,6 @@ from domain import git_policy
 
 import argparse
 import os
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from domain import branch as branch_domain, lifecycle, repo as repo_model, commit as commit_domain  # noqa: E402
+from domain import branch as branch_domain, repo as repo_model, commit as commit_domain  # noqa: E402
 from domain.context import RepoContext, gate, record_active_repo, store
 from domain.forge import ForgeError, PullRequest, pr_label  # noqa: E402
 import command as cli
@@ -320,52 +319,6 @@ def _build_parser() -> cli.ArgParser:
     return ap
 
 
-def run_lifecycle_gate(intent: GitIntent, phase: str, paths: list[str], plan: list[str]) -> lifecycle.DispatchResult:
-    """Run lifecycle actions; skill instructions own validation before publication."""
-    res = lifecycle.dispatch(phase, intent.repo, paths=paths)
-    if not res.results:
-        return res
-
-    def mark(r: lifecycle.HookResult) -> str:
-        if r.status == "unavailable":
-            return "⚠ unavailable"
-        if r.ok:
-            return "✓"
-        return "⚠" if r.advisory else "✗"   # ⚠ = 软提示失败（不阻断）；✗ = 硬拦截失败
-
-    plan.append(f"{phase}: " + ", ".join(f"{r.name} {mark(r)}" for r in res.results))
-    for result in res.results:
-        for guidance in result.guidance:
-            plan.append(f"  - {result.name}: {guidance}")
-    for r in res.advisory_failures:         # 软提示：本轮通报、不阻断
-        plan.append(f"  ⚠ {r.name} failed (advisory, not blocking): {r.summary.splitlines()[0] if r.summary else ''}")
-    if not res.proceed:
-        detail = "\n".join(f"    [{r.name}] {r.summary}" for r in res.blocking_failures)
-        step = "commit" if phase == "pre_commit" else "push"
-        raise SmartError(f"{phase} gate failed — aborting before {step}:\n{detail}")
-    return res
-
-
-def launch_background_relays(specs: list[lifecycle.BackgroundSpec], repo: str, plan: list[str]) -> None:
-    """把 signal hook 的后台下游（如 code-review）detach 起来——fire-and-forget，不阻塞、不靠 agent。
-
-    `start_new_session=True` 让子进程脱离本进程组：commit_flow（及调用它的 Bash）退出后它仍
-    存活，跑完写 `.devloop/review.json`，结果在下一轮经状态总线注入浮现（pull）。**须在 commit
-    之后调用**——review 审的是新 HEAD。输出导向 `.devloop/review.log`（.devloop 已 gitignore）。
-    """
-    if not specs:
-        return
-    logp = store.tmp_dir(repo) / "review.log"
-    logp.parent.mkdir(parents=True, exist_ok=True)
-    for spec in specs:
-        try:
-            with open(logp, "ab") as log:
-                subprocess.Popen(spec.argv, cwd=repo, stdout=log, stderr=log, start_new_session=True)
-            plan.append(f"{spec.name}: launched in background → .devloop/review.json (surfaces next turn)")
-        except OSError as e:
-            plan.append(f"{spec.name}: background launch failed (non-fatal): {e}")
-
-
 def main(argv: list[str]) -> int:
     ap = _build_parser()
     ns = ap.parse_args(argv)
@@ -392,11 +345,7 @@ def main(argv: list[str]) -> int:
     try:
         branch = prepare_branch(intent, gv, plan)
         prepared = commit_domain.prepare(intent.repo, branch.branch, intent.files)
-        pre_c = run_lifecycle_gate(intent, "pre_commit", list(prepared.paths), plan)   # configured lifecycle actions
         staged = stage_and_commit(intent, prepared, plan)
-        if staged.committed:
-            post_c = run_lifecycle_gate(intent, "post_commit", list(prepared.paths), plan)
-            launch_background_relays(pre_c.to_launch + post_c.to_launch, intent.repo, plan)
         publish(intent, branch, staged, plan)
         RepoContext.refresh_branch(intent.repo)
     except (SmartError, commit_domain.CommitError, OSError) as e:

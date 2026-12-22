@@ -90,7 +90,7 @@ resetting the commit. A confirmed commit with an uninstalled index needs repair,
 For unknown output, use `repocli git commit check --repo <checkout> --branch <original> --head <parent>
 --tree <planned-tree>`. Keep the original intent; do not substitute current HEAD. Check is read-only;
 known different content has `confirmed=false`. Inspect `recoveryPath` when returned. Initial commits
-use `head=unborn`. Devloop retains sensitive-path, session and lifecycle policies; it owns no index
+use `head=unborn`. Devloop retains sensitive-path, session and PR lifecycle policies; it owns no index
 transaction and has no SDK commit fallback.
 
 ## Branch publication

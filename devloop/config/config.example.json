@@ -4,20 +4,6 @@
     "tool": "ccr",
     "route_severity_below": "medium"
   },
-  "lifecycle": {
-    "default": {
-      "pre_commit": [],
-      "post_commit": []
-    },
-    "repos": {
-      "/abs/repo": {
-        "pre_commit": [],
-        "post_commit": [
-          "review"
-        ]
-      }
-    }
-  },
   "pull_request": {
     "target_repository": ""
   }

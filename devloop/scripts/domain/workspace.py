@@ -7,8 +7,7 @@ Per-workspace state (`<workspace_root>/.devloop/context.json`) is owned by
 Persistence lives in the unified `domain.config` (`~/.devloop/config.json`,
 `workspaces` key) — a USER-LEVEL path, NOT inside the plugin directory: the plugin
 dir is a versioned cache (`~/.claude/plugins/cache/.../<version>/`), so anything
-written there is silently reset on every `/plugin update`. `config_dir` / `plugin_root`
-are re-exported from `config` for callers that still reference them through here.
+written there is silently reset on every `/plugin update`.
 """
 from __future__ import annotations
 
@@ -18,9 +17,7 @@ from repokit.git.state import checkout_at
 
 from domain import config
 
-# Back-compat re-exports: other hooks call `workspace.config_dir()` / `workspace.plugin_root()`.
 config_dir = config.config_dir
-plugin_root = config.plugin_root
 _expand = config._expand
 
 

@@ -1,6 +1,6 @@
 """Development workflow configuration, with global and checkout-local policy layers.
 
-Repository access belongs to RepoKit. This loader owns workspaces, lifecycle,
+Repository access belongs to RepoKit. This loader owns workspaces,
 architecture, review and explicit pull_request.target_repository policy only.
 """
 from __future__ import annotations
@@ -12,16 +12,8 @@ from pathlib import Path
 
 from repokit.git.state import main_repo_root
 
-# Section defaults — every load() deep-merges real layers over these, so a partial
-# config (e.g. only `workspaces`) still yields sane lifecycle policies.
 _DEFAULTS: dict = {
     "workspaces": [],
-    # devops 生命周期 hook：相位 → [hook 名]。opt-in，默认全空 = dispatch 每相位 no-op、零行为
-    # 变化。domain.lifecycle.dispatch 读它决定每个相位跑哪些 hook。
-    "lifecycle": {
-        "default": {"pre_commit": [], "post_commit": []},
-        "repos": {},
-    },
     # 代码策略引擎的架构/层级规则。enabled 默认 False：opt-in per repo，装上不按猜的层映射误拦。
     "arch": {
         "default": {
@@ -53,24 +45,12 @@ def config_file() -> Path:
     return config_dir() / "config.json"
 
 
-def plugin_root() -> Path:
-    """Resolve plugin root from CLI-provided plugin root env or relative fallback.
-
-    CLI-agnostic: any CLI exporting a plugin-root alias works; the relative
-    fallback (this file at `<plugin_root>/scripts/domain/config.py`) covers the rest.
-    """
-    env_root = os.environ.get("PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-    if env_root:
-        return Path(env_root)
-    return Path(__file__).resolve().parents[2]
-
-
 # ── read / write ─────────────────────────────────────────────────────────────
 def load(repo_dir: str | Path | None = None) -> dict:
     """逐字段向上补全：全局 < 主仓库 < 当前 checkout；显式空列表和 False 不回退。
 
     Git 识别主仓库，祖先配置文件只加载一次。default/repos 在每个来源内部解析，
-    避免全局仓库策略压过本地配置；返回的 lifecycle/arch.default 已是有效策略。
+    避免全局仓库策略压过本地配置；返回的 arch.default 已是有效策略。
     workspaces 始终只取全局；不传 repo_dir 时只读取内置默认值和全局配置。
     """
     checkout = os.path.abspath(_expand(str(repo_dir))) if repo_dir else None
@@ -121,11 +101,6 @@ def pull_request_target(repo_dir: str | Path | None = None) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def lifecycle(repo_dir: str | Path | None = None) -> dict:
-    """返回 load 已解析的 phase → [hook 名]；默认全空，每相位 no-op。"""
-    return (load(repo_dir).get("lifecycle") or {}).get("default") or {}
-
-
 def arch(repo_dir: str | Path | None = None) -> dict:
     """返回 load 已解析的架构规则（layer 映射、方向序和开关）。"""
     return (load(repo_dir).get("arch") or {}).get("default") or {}
@@ -139,21 +114,18 @@ def _read_global() -> dict:
 
 def _resolve_layer(layer: dict, repo_keys: list[str]) -> dict:
     """Resolve path-keyed policy within one source before applying closer sources."""
-    out = dict(layer)
-    for name in ("lifecycle", "arch"):
-        if name not in layer:
-            continue
-        section = layer[name] if isinstance(layer[name], dict) else {}
-        default = section.get("default")
-        policy = dict(default) if isinstance(default, dict) else {}
-        repos = section.get("repos")
-        overrides = repos if isinstance(repos, dict) else {}
-        for key in repo_keys:
-            override = overrides.get(key)
-            if isinstance(override, dict):
-                policy = _deep_merge(policy, override)
-        out[name] = {**section, "default": policy}
-    return out
+    if "arch" not in layer:
+        return layer
+    section = layer["arch"] if isinstance(layer["arch"], dict) else {}
+    default = section.get("default")
+    policy = dict(default) if isinstance(default, dict) else {}
+    repos = section.get("repos")
+    overrides = repos if isinstance(repos, dict) else {}
+    for key in repo_keys:
+        override = overrides.get(key)
+        if isinstance(override, dict):
+            policy = _deep_merge(policy, override)
+    return {**layer, "arch": {**section, "default": policy}}
 
 
 def _ancestor_files(root: str) -> list[Path]:

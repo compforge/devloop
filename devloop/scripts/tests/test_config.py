@@ -12,7 +12,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from domain import config
-from domain.lifecycle.base import HookResult, dispatch
 
 
 @contextmanager
@@ -26,10 +25,6 @@ def _repository():
              "commit", "--allow-empty", "-qm", "init")
         with patch.dict(os.environ, {"DEVLOOP_CONFIG_DIR": str(root / "config")}):
             config.save({
-                "lifecycle": {
-                    "default": {"pre_commit": ["review", "custom"], "post_commit": ["review"]},
-                    "repos": {str(repo): {"pre_commit": []}},
-                },
                 "arch": {"repos": {str(repo): {"enabled": True, "layers": {"/domain/": "domain"}}}},
             })
             yield root, repo
@@ -40,9 +35,6 @@ def test_worktrees_inherit_repository_policy():
         with _repository() as (root, repo):
             checkout = repo / ".worktrees" / "fix" if nested else root / "external"
             _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-            assert config.lifecycle(checkout) == config.lifecycle(repo)
-            assert config.lifecycle(checkout)["pre_commit"] == []
-            assert config.lifecycle(checkout)["post_commit"] == ["review"]
             assert config.arch(checkout) == config.arch(repo)
 
 
@@ -77,31 +69,25 @@ def test_closer_source_defaults_override_global_repo_policy():
     with _repository() as (root, repo):
         checkout = root / "external"
         _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-        _local_config(repo, {"lifecycle": {"default": {"pre_commit": ["test"]}},
-                             "arch": {"default": {"enabled": False}}})
-        assert config.lifecycle(checkout)["pre_commit"] == ["test"]
-        assert config.lifecycle(checkout)["post_commit"] == ["review"]
+        _local_config(repo, {"arch": {"default": {"enabled": False}}})
         assert config.arch(checkout)["enabled"] is False
-        _local_config(checkout, {"lifecycle": {"default": {"pre_commit": []}},
-                                 "arch": {"default": {"order": []}}})
-        assert config.lifecycle(checkout)["pre_commit"] == []
-        assert config.lifecycle(checkout)["post_commit"] == ["review"]
+        _local_config(checkout, {"arch": {"default": {"order": []}}})
         assert config.arch(checkout)["order"] == []
-        assert config.load(checkout)["lifecycle"]["default"] == config.lifecycle(checkout)
+        assert config.load(checkout)["arch"]["default"] == config.arch(checkout)
 
 
 def test_default_and_repo_overrides_are_resolved_once_per_source():
     with _repository() as (root, repo):
         checkout = root / "external"
         _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-        config.save({"lifecycle": {
-            "default": {"pre_commit": ["review"], "post_commit": ["review"]},
-            "repos": {str(repo): {"pre_commit": []}, str(checkout): {"pre_commit": ["test"]}},
+        config.save({"arch": {
+            "default": {"enabled": True},
+            "repos": {str(repo): {"order": []}, str(checkout): {"order": ["api"]}},
         }})
-        assert config.lifecycle(checkout)["pre_commit"] == ["test"]
-        _local_config(checkout, {"lifecycle": {"default": {"pre_commit": []}}})
-        assert config.lifecycle(checkout)["pre_commit"] == []
-        assert config.lifecycle(checkout)["post_commit"] == ["review"]
+        assert config.arch(checkout)["order"] == ["api"]
+        _local_config(checkout, {"arch": {"default": {"order": []}}})
+        assert config.arch(checkout)["order"] == []
+        assert config.arch(checkout)["enabled"] is True
 
 
 def test_global_workspace_registration_and_local_pr_target():
@@ -127,34 +113,10 @@ def test_explicit_checkout_policy_overrides_inherited_fields():
     with _repository() as (root, repo):
         checkout = root / "external"
         _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-        local = checkout / ".devloop" / "config.json"
-        local.parent.mkdir()
-        local.write_text(json.dumps({
-            "lifecycle": {"repos": {str(checkout): {"pre_commit": ["test"]}}},
-            "arch": {"repos": {str(checkout): {"enabled": False}}},
-        }), encoding="utf-8")
-        assert config.lifecycle(checkout)["pre_commit"] == ["test"]
-        assert config.lifecycle(checkout)["post_commit"] == ["review"]
-        assert config.lifecycle(repo)["pre_commit"] == []
+        _local_config(checkout, {"arch": {"repos": {str(checkout): {"enabled": False}}}})
+        assert config.arch(repo)["enabled"] is True
         assert config.arch(checkout)["enabled"] is False
         assert config.arch(checkout)["layers"]["/domain/"] == "domain"
-
-
-def test_dispatch_preserves_review_and_checkout_execution_context():
-    with _repository() as (root, repo):
-        checkout = root / "external"
-        _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-        seen = []
-
-        def review(repo, *, paths):
-            seen.append((repo, paths))
-            return HookResult("review", ok=True)
-
-        registry = {"review": review}
-        assert dispatch("pre_commit", str(checkout), registry=registry).results == []
-        result = dispatch("post_commit", str(checkout), paths=["file.go"], registry=registry)
-        assert result.proceed and len(result.results) == 1
-        assert seen == [(str(checkout), ["file.go"])]
 
 
 def test_submodule_does_not_inherit_superproject_policy():
@@ -162,7 +124,7 @@ def test_submodule_does_not_inherit_superproject_policy():
         source = root / "source"
         _git(root, "clone", "-q", str(repo), str(source))
         _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source), "child")
-        assert config.lifecycle(repo / "child")["pre_commit"] == ["review", "custom"]
+        assert config.arch(repo / "child")["enabled"] is False
 
 
 def test_worktree_with_separate_git_directory():
@@ -171,15 +133,15 @@ def test_worktree_with_separate_git_directory():
         _git(repo, "config", "core.worktree", str(repo))
         checkout = root / "external"
         _git(repo, "worktree", "add", "-qb", "fix", str(checkout))
-        assert config.lifecycle(checkout)["pre_commit"] == []
+        assert config.arch(checkout)["enabled"] is True
 
 
 def test_defaults_and_exact_path_override_without_git_identity():
     with _repository() as (root, _):
-        assert config.lifecycle()["pre_commit"] == ["review", "custom"]
-        assert config.lifecycle(root / "missing")["pre_commit"] == ["review", "custom"]
-        config.save({"lifecycle": {"repos": {str(root): {"pre_commit": []}}}})
-        assert config.lifecycle(root)["pre_commit"] == []
+        assert config.arch()["enabled"] is False
+        assert config.arch(root / "missing")["enabled"] is False
+        config.save({"arch": {"repos": {str(root): {"enabled": True}}}})
+        assert config.arch(root)["enabled"] is True
 
 
 def test_separate_git_directory_shares_state_and_remote_identity():

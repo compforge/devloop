@@ -15,7 +15,7 @@ describe("standalone process hook", () => {
     copyFileSync(new URL("../dist/hooks/runtime.js", import.meta.url), entry);
     execFileSync("git", ["init", "-q", "-b", "feature", root]);
     mkdirSync(join(root, ".devloop"));
-    writeFileSync(join(root, ".devloop/config.json"), JSON.stringify({ lifecycle: { default: { pre_commit: [] } } }));
+    writeFileSync(join(root, ".devloop/config.json"), JSON.stringify({ lifecycle: { default: { pre_commit: ["review"], post_commit: ["review"] } } }));
     writeFileSync(join(root, "go.mod"), "module example.com/service\n");
     writeFileSync(join(root, "Makefile"), "lint:\n\t@true\n");
     const run = (command = "git commit -m test", extraInput: Record<string, string> = {}) => {

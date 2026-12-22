@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""review — provider-neutral operations for devloop's automated review lifecycle.
+"""review — provider-neutral operations for on-demand review.
 
 ReviewRun production, Finding inspection, Verdict persistence, and thread resolution share one
 domain surface. Generic PR/MR operations are direct `repocli pr` commands; callers never format `ccr:label=`
@@ -72,7 +72,7 @@ def cmd_status(ns) -> int:
         print(f"review status: no review run for {branch or 'detached HEAD'}")
         return 0
     status = result.get("status") or "unknown"
-    sha = str(result.get("reviewed_sha") or "")[:9] or "?"
+    sha = result.get("reviewed_sha") or "?"
     count = int(result.get("count") or 0)
     failed = int(result.get("failed") or 0)
     print(
@@ -88,8 +88,6 @@ def cmd_status(ns) -> int:
 
 
 def cmd_run(ns) -> int:
-    # Keep the long-running implementation in its existing adapter. This command is the explicit
-    # user-facing route; lifecycle hooks normally launch the same adapter in the background.
     from run_review import main as run_review_main
 
     argv: list[str] = []

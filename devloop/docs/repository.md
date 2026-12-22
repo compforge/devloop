@@ -58,7 +58,7 @@ CLI 和 SDK 均由 RepoKit 的 `<home>/config.json` 解析 Forge 访问配置；
 提交范围由调用方选择，路径解释、候选 index、gitlink 注册和提交核验由 RepoKit 负责。
 `domain.commit` 消费 `repocli git commit plan/create`，只检查敏感路径及返回身份；保护分支、
 checkout owner、PR 生命周期和外来提交检查仍归 devloop。预览固定 branch、父 commit、tree 和
-index 指纹，pre_commit hook 消费同一份路径；hook 改变输入时 create 拒绝并要求重新审查。
+index 指纹。提交与推送不启动 review，必要时由 AI 通过 [review skill](../skills/review/SKILL.md) 显式执行。
 不传 `--file` 使用 tracked 模式；显式参数是 checkout 根相对字面路径，目录由 CLI 展开，
 不再猜测调用 cwd。范围外已有暂存拒绝提交；候选敏感写入整体拒绝，不悄悄过滤，敏感删除允许。
 

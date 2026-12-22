@@ -1,26 +1,18 @@
-# 提交期 code-review（异步、不阻塞、全自动）
+# 按需运行 code review
 
-code-review 是 lifecycle 的 **signal hook**：触发但**不挡 commit**、**不阻塞主线程**——
-commit_flow 自动 detach 起后台 **review 引擎**（默认 [`ccr`](https://github.com/compforge/case-code-review)，
-可切 `ocr`，见 `review.tool` 配置），审 `origin/<target>..HEAD`（整条分支 vs target 的全量改动），结果写
-`.devloop/review.json`（→ 下一轮注入浮现，**通用交付**）。**机会性地**:relay 跑时若分支已有
-开放 MR,就**额外**把结果发一条评论到 MR 上（→ MR 攒出 review 历史，可跟踪对比）。承接
-[`lifecycle-hooks.md`](./lifecycle-hooks.md) 的 signal-hook 模型。
+提交、推送、创建或更新 PR/MR 都不会启动 review。用户或项目明确要求评审时，按要求执行。
+其他场景由 AI 结合变更风险决定是否需要引擎，例如权限边界变更或数据迁移。
+[review skill](../skills/review/SKILL.md) 提供命令和 findings 处理流程。
 
-## 一个动作、任意相位、机会性评论
+运行前核对 checkout 的完整 HEAD 与目标版本，再看 `review.py status`。同一版本正在评审时避免重复启动，
+已完成且覆盖充分的结果可复用。`review.py run` 同步执行，`--background` 用于补充需求背景。
+它评审 `origin/<target>..HEAD` 的完整分支改动。分支有开放 PR/MR 时，运行中就可能发布评论，
+因此应在启动前确认评论权限。无开放 PR/MR 时只保存本地结果。
 
-- **review 是一个动作,挂哪个相位由 config 决定**（`pre_commit` / `post_commit`）。相位只决定**何时触发**;动作本身不变。
-- **通用交付 = surface 给 session**:无论哪个相位,都写 review.json → 下一轮经状态总线注入
-  浮现 `Review:` 行（pull）。
-- **Review 行是事件,不是状态,所以只讲一次**:同一个 review 结果讲一遍就闭嘴,重跑出新结果
-  （status/sha/计数变了）才再讲。turn `Cadence` 顶不了这件事——它按**整块** hash 去重,随便
-  哪行状态一动（HEAD sha、PR 状态）就整块重发,事件行被反复重投,agent 于是反复 triage 同一批
-  已处理的 findings。同理 **PostCompact 不复活它**:compaction 掉的是「说过的话」,状态必须
-  重说（否则 agent 拿着已不成立的分支/PR 图像动手）,事件重投则是让人重做已做的事。
-  Finding 待判定 nudge 同理,只是 cap=3 而非 1(见 `context/base.py` 的 `Nudge`)。
-- **开放 PR/MR 的额外能力 = 评论**:relay 在 git 动作后跑时,查分支是否有开放 MR;有就
-  发评论（已有开放 MR 的提交后 review，或 AI 在创建 MR 后显式启动 review）。
-  没有 MR 就只落 review.json。所以 **MR 评论是机会性的,不是 phase 硬绑**。
+## 结果交付
+
+- **分支结果**：`run_review.py` 更新 `.devloop/branches/<branch>/review.json`，供状态查询和 Board 投递。
+- **Board 投递**：review 事件与分支绑定。已消费的结果不会因切换分支或压缩会话而重新投递，详见 [Board](./board.md)。
 - **findings 优先锚点,汇总 note 兜底**:每条 finding 先尝试发成 diff 锚点评论
   （`forge.create_comment(..., anchor=...)`,GitLab positioned discussion / GitHub review
   comment）——锚点换来
@@ -41,31 +33,21 @@ commit_flow 自动 detach 起后台 **review 引擎**（默认 [`ccr`](https://g
   带 `ccr:label` 和明确的目标 Comment ID。`scripts/domain/review_feedback.py` 从平铺 Comment
   还原关联，规则见 [PR Comment 关联](#pr-comment-关联)。待判定数由远端评论派生，不使用
   review.json 的 finding 数；后者表示本轮产生的问题数。
-- **启动失败可见**：runner 文件缺失时，当前操作给出 advisory 提示，并记录分支的 review error，
-  供后续状态查询和 Board 展示；不影响 commit / MR。
-- **signal hook,不挡 commit**:review 跑得久,且写码 AI 与 review AI 同源——结论仅供参考、
-  **merge 必须人拍**。验证由 skill 提醒 AI 显式执行。
-- **detach、不靠 agent 起后台**:dispatch(subprocess)不能起「跑完唤醒 session」的 harness 后台
-  任务（早期让 agent 读 `ARMED:` 行自己起,实测不可靠）。改由 commit_flow
-  `Popen(start_new_session=True)` fire-and-forget 起;每相位的 relay 在它所裹的 git 动作后起
-  （pre/post_commit 都在 commit 后）。
 
-## 流程（以 gcampr skill 为例）
+## 显式运行流程
 
 ```
-AI → repocli validate → managed commit/push → repocli pr create/update
-   → review status：同一 SHA 已在审则复用，否则显式 review run
-run_review（后台、独立进程）：**启动即冻结 (branch, sha)**（见下）→ 先写 status=running
+review.py run → run_review.main → 冻结 (branch, sha)，写 status=running
    → 自动拼 --background（业务上下文）：本次提交说明（git log）+ MR 标题/描述（forge）
    → 经 forge.list_comments 拉当前 PR/MR 全部 comments，临时序列化为输入
    → CCR review --from origin/<target> --to <冻结的 sha> --background <ctx> --format jsonl [--history <feed>]
      （CCR 额外接收 `--biz-id <forge>:<repository>#<number>`，只用于 session 关联与观测）
-   → 每收到一个通过 Trial 的 finding：增量写 .devloop/review.json；若分支有开放 MR，按 severity 发布
+   → 每收到一个通过 Trial 的 finding：增量写分支 review.json；若分支有开放 MR，按 severity 发布
      → 高于阈值：line-level 行锚 →（失败）文件锚；file-level 直接文件锚
      →（锚点失败）无锚 Comment →（仍失败）回落汇总评论（forge.create_comment）
      → 等于或低于阈值：创建或更新本轮普通汇总评论
    → run_finished：用最终 summary/warnings 收口 review.json 和汇总评论
-下一轮：userprompt 注入读 review.json → 上下文出现 `Review: …`（含 mr_comment 状态）
+Board 读取分支 review.json，按当前会话投递 Review 事件
 ```
 
 CCR 的 finding 按 `review.route_severity_below` 分流，默认 `medium`。发布器收到 `review_stats`（也接受旧版 `review_scope`）后，若选中的 diff 达到 20 个文件或增删 800 行，就将阈值上调一级，最高为 `critical`。`off` 关闭分流。高于有效阈值的 finding 即时尝试行内发布，其余即时添加到本轮同一条普通评论。汇总条目展示原始 severity 和 `ccr:fp`，评审结束时在同一评论补上总耗时、模型和 warnings。新的 review run 各自拥有一条汇总，既有 finding 仍按 Forge 历史指纹去重。
@@ -90,7 +72,7 @@ thread；`review resolve` 是独立动作，`important` / `minor` 只有在修�
 discussion 独立反映处理进度。
 
 **给引擎喂上下文以提准**（`--background`，注入到每个文件的 review prompt）：run_review 自动从
-本次提交说明 + MR 标题/描述拼出（detach 进程经 git log / forge 自取，不依赖会话）。每段有上限
+本次提交说明 + MR 标题/描述拼出。每段有上限
 （`_BG_CAP`），因为它每文件都注、要控 token。AGENTS.md / 受影响 spec 等更多上下文是后续增量
 （往同一个 background 里加）。
 
@@ -107,20 +89,13 @@ Verdict 关联和发布端 fingerprint 去重仍由 devloop 拥有，只处理�
 发布时跳过已有未解决评论与已标 `wrong` / `repeat` 的同一 finding；已解决且不属于这两类的问题
 若重新出现，允许重新发布。这些规则不影响 CCR 能看到哪些 PR comments。
 
-关键对象（锚点）：`scripts/domain/lifecycle/review.py`（`review` handler，返回 relay）、`commit_flow`
-（`launch_background_relays`，各相位 git 动作后 detach 起）、`scripts/run_review.py`（后台执行体：
-审全量 diff + 机会性发评论，经 `scripts/domain/review_engine.py` 协议调引擎）、`scripts/domain/review_engine.py`（**review
-tool 协议** `ReviewEngine` + `ReviewResult` + ocr/ccr adapter）、`scripts/domain/review_feedback.py`（Finding↔Verdict
-join + 发布端 fingerprint 去重，纯函数、无 HTTP）、`scripts/review.py`（ReviewRun / Finding /
-Verdict / resolve 的 provider-neutral 入口）、
-`forge.comment`（写评论原语，gitlab notes / github issue comment）、
-`.devloop/review.json`（结果段）、`context/repo.py` 的 `Review:` 注入行（pull）。
+实现入口为 `scripts/review.py`。`scripts/run_review.py` 调用引擎并负责结果写入和评论发布，
+`scripts/domain/review_engine.py` 定义 `ReviewEngine`、`ReviewResult` 与各引擎 adapter，
+`scripts/domain/review_feedback.py` 负责关联 Finding 和 Verdict 及发布端去重。
 
 ## 审的是谁：启动时冻结，不在写盘时现问
 
-run_review 是 detach 起的**长时**任务（分钟级）。期间人 / agent 很可能已经切走 checkout 去开
-下一条 PR——所以它一启动就把 **(branch, sha)** 定死，之后**任何一处都不再问「现在是哪条分支 /
-HEAD 是谁」**：
+评审期间 checkout 可能切走。启动时冻结分支和 SHA，将同一身份用于评审、结果存储和发布。
 
 | 用处 | 用冻结值的原因 |
 |---|---|
@@ -128,23 +103,7 @@ HEAD 是谁」**：
 | 引擎的 `--to` | 传字面量 `HEAD` → 引擎在**它自己**启动那刻才解析，审的是切换后的分支，而 `reviewed_sha` 记的是启动时的 → **记录撒谎** |
 | `_open_mr` 找哪条 MR | 现问 → 可能把 A 的 findings 发到 B 的 PR 上 |
 
-这条与 `Component.id` 绑在出生点（CONCEPTS.md〈component〉）、lifecycle 范围在相位边界冻结
-（`docs/lifecycle-hooks.md`）是**同一条原则**的三处应用：一个对象在诞生时就确定了它的主体，
-「始终跟上最新」对它是错的语义。判据是**这个任务的主体会不会在它运行期间变**——会变就必须冻结。
-
-## 启用
-
-`~/.devloop/config.json`，把 `review` 加进某 repo 想触发的相位（opt-in，任意相位可用）：
-
-```jsonc
-"lifecycle": { "repos": { "/abs/repo": {
-  "pre_commit": [],   // validation is explicit
-  "post_commit": ["review"]           // 审全量；已有开放 MR 时发布评论
-} } }
-```
-
-首次创建 PR/MR 后，由 gcampr skill 指导 AI 检查并启动 review；提交 hook 不负责创建 PR。
-配置的提交后 review 在没有 MR 时只保存本地结果。
+## 引擎配置
 
 **切引擎**：默认 `ccr`，切回 ocr 在 `~/.devloop/config.json` 加 `"review": {"tool": "ocr"}`。
 devloop 只依赖 **review tool 协议**（`scripts/domain/review_engine.py` 的 `ReviewEngine`：`available()` /
@@ -153,7 +112,7 @@ devloop 只依赖 **review tool 协议**（`scripts/domain/review_engine.py` 的
 引擎需自备 LLM（保留各自 key/endpoint，devloop 不接管）。未装引擎或未配 LLM → run_review 写
 `status=skipped` 退出，**不报错、不挡任何东西**。
 
-## `.devloop/review.json`
+## `.devloop/branches/<branch>/review.json`
 
 run_review 独占写入。`comments` 是引擎的原始评论（无优先级——分级是 agent 在 Execute 轮
 做的）：
@@ -169,8 +128,8 @@ run_review 独占写入。`comments` 是引擎的原始评论（无优先级—�
   "warning_counts": { … }, // 按 warning type 计数；review-history 同步保存
   "message": "…",         // 引擎的整体消息（如 "No comments generated. Looks good to me."）
   "session_id": "…",      // 引擎运行轨迹 identity；CCR 提供，其他引擎可为空
-  "reviewed_range": "…",  // 审查范围：HEAD 模式是 sha，--mr 模式是 "origin/<target>..HEAD"
-  "mr_comment": "…",      // --mr 模式：发评论到 MR 的结果（"posted to MR !N" / "no open MR…" / 失败原因）
+  "reviewed_range": "…",  // 审查范围："origin/<target>..HEAD"
+  "mr_comment": "…",      // 发评论到 MR 的结果（"posted to MR !N" / "no open MR…" / 失败原因）
   "pull_request": {       // 找到开放 PR/MR 时的稳定外部 identity；否则为 null
     "source": "gitlab.example.com",
     "repository": "group/project",
@@ -234,25 +193,21 @@ Board 与 `review status` 同步呈现异常；历史记录保存状态、计数
 
 ## 结果回流（下一轮）：agent 怎么做
 
-review 跑完后，**下一轮**注入上下文会出现一行 `Review:`（来自 `_format_turn` 读 review.json）。
-这是「递信息」，不是「夺取控制权」：**不拦截 session 接下来要做的事**——不强制进入修复流、
-不打断用户在做 / 想做的动作。review 端到端 advisory：既不挡 commit，结果回流也只通报、不挟持。
+[Board](./board.md) 读取当前分支的 review 结果。结果仅供参考，不打断正在进行的工作。
 
-- `Review: running …` → review 还在跑，先不管，下一轮再看。
-- `Review: stale …` → review.json 卡在 `running` 超过 `REVIEW_STALE_SEC`（~30min），detach 的
-  run_review 很可能被中途杀掉（休眠 / OOM / kill）没写终态——视为中断，可重跑（再 gcampr 即可）。
+- `Review: running …` → review 还在跑，避免重复启动。
+- `Review: stale …` → 分支记录停在 `running` 超过 30 分钟。确认原进程是否仍在运行，已中断且仍需要评审时显式执行 `review.py run`。
 - `Review: clean (no findings) …` → 无 findings、无失败，无需动作。
 - `Review: … N file(s) failed …`、`review errored`、`review incomplete` 或 `review warnings` → 引擎有文件或阶段未完成，或返回警告（LLM 超时 / token
-  超限等）。告知用户「review 未完整覆盖」，要细节读 `.devloop/review.json` 的 `warnings`；可
+  超限等）。告知用户「review 未完整覆盖」，要细节读取该分支的 `review.json` 的 `warnings`；可
   重跑或缩小范围。**不是 clean**——别当没问题。
-- `Review: N finding(s) …` → 值得通报时，读 `.devloop/review.json`，对照真实 diff / 代码求证后
+- `Review: N finding(s) …` → 值得通报时，读取该分支的 `review.json`，对照真实 diff / 代码求证后
   使用同一套 Verdict 词表：`important` / `minor` / `debatable` / `wrong` / `repeat`。
   本地结果与 Forge Finding 的交付 surface 不同，但不应再建一套 High/Medium/Low 真相分类。
   简明通报成立的 `important` / `minor` 与必要的 `debatable`，再把控制权交还；仅当用户
   明确要“review 并修”或“处理 findings”才修改代码。Review 从不代替人 merge。
 
-注:`Review:` 注入行有内容哈希 dedup——同一份 review.json 不会每轮重复刷;新 commit 触发新
-review 才变。`status=skipped`（引擎/LLM 没配）不进注入,避免噪声。
+Board 不重复投递未变化的 review 事件。`status=skipped` 不进入提示，可用 `review.py status` 查看原因。
 
 ## 规则积累（让 review 不靠运气）
 

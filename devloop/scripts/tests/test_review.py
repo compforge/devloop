@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""code-review 链路：引擎解析、run_review 成文/回喂 history、注入行、后台启动。
+"""code-review 链路：引擎解析、run_review 成文/回喂 history、注入行。
 
-Standalone: `python3 devloop/tests/test_review.py`（也 pytest-collectable）；共享设施见 _testkit.py。
+Standalone: `devloop/scripts/python devloop/scripts/tests/test_review.py`（也 pytest-collectable）；共享设施见 _testkit.py。
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def test_run_review_skips_without_engine():
     assert seg and seg["status"] == "skipped" and "not installed" in seg["message"] and seg["count"] == 0
 
 def test_review_result_lands_on_the_branch_it_reviewed():
-    """review 是 detach 起的**长时**任务：结果必须落到它**启动时**那条分支，而不是写盘那一刻的
+    """review 是长时任务：结果必须落到它**启动时**那条分支，而不是写盘那一刻的
     live 分支。
 
     红过的样子——`_write` 每次现问 `get_current_branch()`（注释还写着「即使 checkout 移动过也
@@ -594,16 +594,6 @@ def test_review_finding_nudge_decays_then_reopens_on_new_findings():
         ))
         assert ask()
 
-
-def test_launch_background_relays():
-    """detach 起后台 relay：不抛、写 PLAN 行；空列表 no-op。"""
-    sgo = _load_script("commit_flow")
-    from domain.lifecycle import BackgroundSpec
-    G = "/tmp/dlut_relay"; shutil.rmtree(G, ignore_errors=True); os.makedirs(f"{G}/.devloop")
-    plan: list = []
-    sgo.launch_background_relays([BackgroundSpec("review", ["python3", "-c", "pass"])], G, plan)
-    assert any("launched in background" in p for p in plan)
-    p2: list = []; sgo.launch_background_relays([], G, p2); assert p2 == []
 
 def test_run_review_format_comment():
     """MR 评论格式化：clean / findings+failed。"""

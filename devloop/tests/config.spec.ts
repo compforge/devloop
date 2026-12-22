@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { architectureConfig, pullRequestTarget, lifecycleConfig, loadConfig, saveConfig, workspaces } from "../lib/config.js";
+import { architectureConfig, pullRequestTarget, loadConfig, saveConfig, workspaces } from "../lib/config.js";
 import { runGit } from "@compforge/repokit";
 
 let root: string;
@@ -26,7 +26,6 @@ beforeEach(() => {
   git(repo, "init", "-q", "-b", "main");
   git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "init");
   saveConfig({
-    lifecycle: { default: { pre_commit: ["review", "custom"], post_commit: ["review"] }, repos: { [repo]: { pre_commit: [] } } },
     arch: { repos: { [repo]: { enabled: true, layers: { "/domain/": "domain" } } } },
   });
 });
@@ -59,25 +58,23 @@ describe("repository policy inheritance", () => {
   it("lets closer source defaults override global path-keyed policy", () => {
     const checkout = join(root, "external");
     git(repo, "worktree", "add", "-qb", "fix", checkout);
-    localConfig(repo, { lifecycle: { default: { pre_commit: ["test"] } }, arch: { default: { enabled: false } } });
-    expect(lifecycleConfig(checkout)).toMatchObject({ pre_commit: ["test"], post_commit: ["review"] });
+    localConfig(repo, { arch: { default: { enabled: false } } });
     expect(architectureConfig(checkout).enabled).toBe(false);
-    localConfig(checkout, { lifecycle: { default: { pre_commit: [] } }, arch: { default: { order: [] } } });
-    expect(lifecycleConfig(checkout)).toMatchObject({ pre_commit: [], post_commit: ["review"] });
+    localConfig(checkout, { arch: { default: { order: [] } } });
     expect(architectureConfig(checkout)).toMatchObject({ enabled: false, order: [] });
-    expect(loadConfig(checkout).lifecycle).toMatchObject({ default: lifecycleConfig(checkout) });
+    expect(loadConfig(checkout).arch).toMatchObject({ default: architectureConfig(checkout) });
   });
 
   it("resolves default and path overrides inside each source only once", () => {
     const checkout = join(root, "external");
     git(repo, "worktree", "add", "-qb", "fix", checkout);
-    saveConfig({ lifecycle: {
-      default: { pre_commit: ["review"], post_commit: ["review"] },
-      repos: { [repo]: { pre_commit: [] }, [checkout]: { pre_commit: ["test"] } },
+    saveConfig({ arch: {
+      default: { enabled: true },
+      repos: { [repo]: { order: [] }, [checkout]: { order: ["api"] } },
     } });
-    expect(lifecycleConfig(checkout).pre_commit).toEqual(["test"]);
-    localConfig(checkout, { lifecycle: { default: { pre_commit: [] } } });
-    expect(lifecycleConfig(checkout)).toMatchObject({ pre_commit: [], post_commit: ["review"] });
+    expect(architectureConfig(checkout).order).toEqual(["api"]);
+    localConfig(checkout, { arch: { default: { order: [] } } });
+    expect(architectureConfig(checkout)).toMatchObject({ enabled: true, order: [] });
   });
 
   it("keeps workspace registration global and credential environment overrides explicit", () => {
@@ -100,21 +97,14 @@ describe("repository policy inheritance", () => {
   it.each(["nested", "external"])("inherits the main repository policy in a %s worktree", (location) => {
     const checkout = location === "nested" ? join(repo, ".worktrees", "fix") : join(root, "external");
     git(repo, "worktree", "add", "-qb", "fix", checkout);
-    expect(lifecycleConfig(checkout)).toEqual(lifecycleConfig(repo));
-    expect(lifecycleConfig(checkout)).toMatchObject({ pre_commit: [], post_commit: ["review"] });
     expect(architectureConfig(checkout)).toEqual(architectureConfig(repo));
   });
 
-  it("lets explicit checkout policy override inherited fields without losing other phases", () => {
+  it("lets explicit checkout policy override inherited fields without losing inherited layers", () => {
     const checkout = join(root, "external");
     git(repo, "worktree", "add", "-qb", "fix", checkout);
-    mkdirSync(join(checkout, ".devloop"));
-    writeFileSync(join(checkout, ".devloop", "config.json"), JSON.stringify({
-      lifecycle: { repos: { [checkout]: { pre_commit: ["test"] } } },
-      arch: { repos: { [checkout]: { enabled: false } } },
-    }));
-    expect(lifecycleConfig(checkout)).toMatchObject({ pre_commit: ["test"], post_commit: ["review"] });
-    expect(lifecycleConfig(repo).pre_commit).toEqual([]);
+    localConfig(checkout, { arch: { repos: { [checkout]: { enabled: false } } } });
+    expect(architectureConfig(repo).enabled).toBe(true);
     expect(architectureConfig(checkout)).toMatchObject({ enabled: false, layers: { "/domain/": "domain" } });
   });
 
@@ -122,7 +112,7 @@ describe("repository policy inheritance", () => {
     const source = join(root, "source");
     git(root, "clone", "-q", repo, source);
     git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "child");
-    expect(lifecycleConfig(join(repo, "child")).pre_commit).toEqual(["review", "custom"]);
+    expect(architectureConfig(join(repo, "child")).enabled).toBe(false);
   });
 
   it("resolves worktrees of repositories with a separate git directory", () => {
@@ -130,14 +120,14 @@ describe("repository policy inheritance", () => {
     git(repo, "config", "core.worktree", repo);
     const checkout = join(root, "external");
     git(repo, "worktree", "add", "-qb", "fix", checkout);
-    expect(lifecycleConfig(checkout).pre_commit).toEqual([]);
+    expect(architectureConfig(checkout).enabled).toBe(true);
   });
 
   it("keeps defaults and exact path overrides when Git identity is unavailable", () => {
-    expect(lifecycleConfig().pre_commit).toEqual(["review", "custom"]);
-    expect(lifecycleConfig(join(root, "missing")).pre_commit).toEqual(["review", "custom"]);
-    saveConfig({ lifecycle: { repos: { [root]: { pre_commit: [] } } } });
-    expect(lifecycleConfig(root).pre_commit).toEqual([]);
+    expect(architectureConfig().enabled).toBe(false);
+    expect(architectureConfig(join(root, "missing")).enabled).toBe(false);
+    saveConfig({ arch: { repos: { [root]: { enabled: true } } } });
+    expect(architectureConfig(root).enabled).toBe(true);
   });
 });
 

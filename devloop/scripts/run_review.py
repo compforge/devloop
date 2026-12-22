@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
-"""code-review hook 的后台执行体：跑配置的 review 引擎（默认 `ccr`，可切 `ocr`）审整条 MR 的全量改动，结果写 `.devloop/review.json`
-并把成熟 finding 逐条发到该分支的 MR 上——让 review 历史挂在 MR 上、可跟踪对比。
+"""Run the configured review engine on demand for the branch diff against origin/<target>.
 
-由显式 review 命令或 lifecycle 的 `review` signal hook 经 detach 起（见 docs/code-review.md）。审
-`origin/<target>..HEAD`（整条分支 vs target）；查到分支的开放 MR 且有 finding（或有文件审失败）
-才发评论——失败或警告也发，clean 不发，结论留 review.json；没有开放 MR 就只落 review.json。
-
-为提准，自动给引擎拼 `--background`（业务上下文）：本次提交说明 + MR 标题/描述（detach 进程
-自己经 git log / forge 取，不依赖会话）。
-
-每次运行终态还追加一行到 `.devloop/review-history.jsonl`（append-only）——review.json 只留最新一次，
-这条历史用于统计运行次数 / 跟踪。
-
-advisory：从不挡 commit。引擎没装 / LLM 没配好 → 写 `status=skipped` 退出 0，不报错。
+The reviewed branch owns review.json. With an open PR/MR, publish findings and
+incomplete coverage there. Append terminal outcomes to the repository's review-history.jsonl.
+See docs/code-review.md for the delivery contract.
 """
 from __future__ import annotations
 from domain import git_policy
@@ -69,13 +60,7 @@ def _branch(repo: str) -> str:
 
 
 def _write(repo: str, branch: str, **fields) -> None:
-    """写 review 段。`branch` 由调用方在**启动时冻结**后一路传下来，绝不在这里现问 live 分支。
-
-    这里曾是 `git_state.get_current_branch(repo)` 现问，注释还写着「即使 checkout 移动过也正确」
-    ——**恰恰相反**：review 是 detach 起的长时任务（分钟级），期间人 / agent 很可能已经切走分支。
-    现问 live 分支的后果不是「结果丢了」，是**结果落到别的分支名下**：被审分支的 review.json 永远
-    停在 running（下一轮注入把它读成 stale），而当前分支凭空拿到一份别人的 findings。
-    「始终跟上最新」对一个审**固定**分支的任务是错的语义——它的对象在出生那一刻就定了。"""
+    """Persist to the original branch even if the checkout moves during a long review."""
     store.save_segment(repo, store.branch_segment(branch, "review"), fields)
 
 
@@ -288,8 +273,7 @@ def _biz_id(pull_request: dict | None) -> str | None:
 
 def _build_background(repo: str, target: str, forge, pr, extra: str | None) -> str:
     """拼引擎的 `--background`（业务上下文，喂进每个文件的 review prompt 以提准）：
-    本次提交说明（git log）+ MR 标题/描述（forge）+ 显式 `-b`。全是 detach 进程自己能拿到的，
-    不依赖会话。每段 `_BG_CAP` 截断——它每文件都注，务必控长。"""
+    本次提交说明（git log）+ MR 标题/描述（forge）+ 显式 `-b`。每段 `_BG_CAP` 截断——它每文件都注，务必控长。"""
     parts = []
     if extra and extra.strip():
         parts.append(extra.strip()[:_BG_CAP])
@@ -414,16 +398,15 @@ def _build_comment_input(forge: Forge | None, pr: PullRequest | None) -> tuple[s
 
 
 def main(argv: list[str]) -> int:
-    ap = cli.ArgParser(prog="run_review.py", description="review the MR diff (ccr/ocr) → .devloop/review.json + MR comment")
+    ap = cli.ArgParser(prog="run_review.py", description="review the MR diff (ccr/ocr) → branch review.json + MR comment")
     cli.add_repo_arg(ap)
     ap.add_argument("--background", "-b", default=None, help="optional business/requirement context for the review engine")
     ns = ap.parse_args(argv)
     resolved, _ = cli.resolve_repo_or_exit(ns, "run_review")
     repo = resolved.git_root
     record_active_repo(repo)
-    # 审的是**哪条分支的哪个 sha**，在这里一次定死。本进程是 detach 起的、跑分钟级，期间
-    # checkout 完全可能被切走——之后任何一处再问「现在是哪条分支 / HEAD 是谁」都会答出另一个
-    # 对象。冻结点只有这一个，下面全程只用这两个值。
+    # +spec=Freeze branch and HEAD once for the engine, review state and PR lookup.
+    # +link=component://docs/code-review.md
     branch, sha = _branch(repo), _head_sha(repo)
     started = base.now()
     _write(repo, branch, status="running", reviewed_sha=sha, comments=[], count=0, message="review in progress", generated_at=base.now())
@@ -579,8 +562,9 @@ def main(argv: list[str]) -> int:
                     session_id=result.session_id, warning_counts=counts, message=result.message,
                     findings=_findings_for_history(comments, result.warnings),
                     range=range_label, posted=posted)
+    artifact = store.segment_file(repo, store.branch_segment(branch, "review"))
     print(f"run_review: {result.status} · {len(comments)} comment(s), {result.failed} file(s) failed on {range_label}"
-          + (f" · {posted}" if posted else "") + " → .devloop/review.json")
+          + (f" · {posted}" if posted else "") + f" → {artifact}")
     return 0
 
 

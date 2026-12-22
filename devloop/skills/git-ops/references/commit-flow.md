@@ -10,7 +10,7 @@ Before publishing code, run `repocli validate` following [validate](../../valida
 retaining any required Component boundary and full coverage. RepoCLI selects the affected
 files for routine validation. Inspect the build result for Components that declare a build target.
 Inspect results and fix relevant failures. The AI issues validation; the Git transaction
-neither launches repocli nor requires validation records.
+neither runs validation nor requires validation records.
 
 Select the actual repository with `--repo <path>`. Repeat `--file <path>` for explicit, repo-relative
 commit scope, including untracked files. Existing staged files outside that scope cause refusal.
@@ -54,6 +54,6 @@ repository; fork metadata does not authorize publishing upstream. The PR base is
 the commit transaction's local Git baseline. Author the body in an ignored local file and preserve
 user-authored content when updating an existing proposal.
 
-After PR creation/update, use [review](../../review/SKILL.md) to check the current run. Do not start
-a duplicate review for the same revision. Otherwise start review through its managed entrypoint.
+[Review](../../review/SKILL.md) is a separate decision based on requirements and change risk.
+Creating or updating a PR/MR does not require a review run.
 Merge remains a human action. Report the commit, push and PR outcomes separately.

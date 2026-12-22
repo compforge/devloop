@@ -4,7 +4,6 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { mainRepoRoot } from "./git-state.js";
 const DEFAULTS = {
     workspaces: [],
-    lifecycle: { default: { pre_commit: [], post_commit: [] }, repos: {} },
     arch: {
         default: {
             enabled: false,
@@ -70,17 +69,13 @@ function ancestorFiles(root) {
 }
 /** Resolve the path-keyed policy syntax within one source, before applying closer sources. */
 function resolveLayer(layer, repoKeys) {
-    const result = { ...layer };
-    for (const name of ["lifecycle", "arch"]) {
-        if (!(name in layer))
-            continue;
-        const section = object(layer[name]);
-        let policy = object(section.default);
-        for (const key of repoKeys)
-            policy = deepMerge(policy, object(object(section.repos)[key]));
-        result[name] = { ...section, default: policy };
-    }
-    return result;
+    if (!("arch" in layer))
+        return layer;
+    const arch = object(layer.arch);
+    let policy = object(arch.default);
+    for (const key of repoKeys)
+        policy = deepMerge(policy, object(object(arch.repos)[key]));
+    return { ...layer, arch: { ...arch, default: policy } };
 }
 /**
  * @spec Configuration inherits field by field: global < main repository < current checkout.
@@ -131,7 +126,6 @@ export function pullRequestTarget(repo) {
     const value = object(loadConfig(repo).pull_request).target_repository;
     return typeof value === "string" && value ? value : undefined;
 }
-export function lifecycleConfig(repo) { return object(object(loadConfig(repo).lifecycle).default); }
 export function architectureConfig(repo) { return object(object(loadConfig(repo).arch).default); }
 export function absoluteConfiguredPath(value) {
     const expanded = expandPath(value);

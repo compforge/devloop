@@ -1,6 +1,6 @@
 ---
 name: review
-description: 'Manage devloop automated review runs and published GitHub/GitLab findings: inspect or run review, verify findings, record Verdicts, fix issues, resolve threads, or report missed findings. Use for surfaced Review context, review findings/comments, adjudication, or 打标. For direct code/architecture review without devloop artifacts, use code-taste.'
+description: 'Manage on-demand devloop review runs and published GitHub/GitLab findings: inspect or run review, verify findings, record Verdicts, fix issues, resolve threads, or report missed findings. Use for surfaced Review context, review findings/comments, adjudication, or 打标. For direct code/architecture review without devloop artifacts, use code-taste.'
 ---
 
 ReviewRun → Finding → Verdict → Handling → thread resolution.
@@ -12,15 +12,24 @@ and durable Verdict replies; do not hand-write `ccr:label=` or edit local ground
 
 ## Inspect or run
 
+Use the review engine when the user or project requires it, or when the change risk warrants it
+(e.g. a permission boundary or a data migration). A commit, push or PR/MR operation alone does
+not require a run. `run` reviews the entire branch diff and can **publish comments to an open
+PR/MR** as findings arrive, including a summary for incomplete coverage. Confirm publication is
+authorized before running. `--background` supplies requirement context. The command runs synchronously.
+
+Check the intended checkout and full HEAD against the requested revision or PR/MR head first.
+Read `status` for the same checkout. Reuse an active run or a complete result for that exact SHA
+unless a fresh run is required. Never start a duplicate while review is in progress.
+
 ```bash
-<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/review.py status
-<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/review.py run [--background '<context>']
+<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/review.py status --repo <path>
+<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/review.py run --repo <path> [--background '<context>']
 ```
 
-Configured commit hooks may already have launched a review. Check status first and do not duplicate a running run for the same revision. Surfaced context is
-advisory: report verified findings or incomplete coverage without taking over the current task.
-An error or failed-file result is not clean; a stale run may need rerunning. Code changes require
-a request to fix/process findings.
+Inspect the final status even when the command succeeds. Report skipped, failed, stale or incomplete
+coverage accurately. A result for a different SHA does not cover the target. Surfaced results are
+advisory. Verify findings against the diff and only change code when asked to fix or process them.
 
 ## Adjudicate and handle
 

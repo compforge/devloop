@@ -22,7 +22,6 @@ export declare function workspaces(): readonly string[];
 export declare function setWorkspaces(paths: readonly string[]): void;
 /** Workflow destination; transport and credentials belong to RepoKit. */
 export declare function pullRequestTarget(repo?: string): string | undefined;
-export declare function lifecycleConfig(repo?: string): JsonObject;
 export declare function architectureConfig(repo?: string): JsonObject;
 export declare function absoluteConfiguredPath(value: string): string;
 export {};

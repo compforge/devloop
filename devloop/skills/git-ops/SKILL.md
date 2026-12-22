@@ -35,5 +35,8 @@ Before committing or pushing code, or submitting its PR, run `repocli validate` 
 [validate](../validate/SKILL.md). Inspect the result and fix failures relevant to the change;
 report unavailable checks and unresolved failures accurately. Validation timing and acceptance
 are your responsibility; neither commit scripts nor PR operations run validation automatically.
-PR title/body/label-only updates do not need code validation. Repocli owns check scope and reuse. Configured commit-triggered review is advisory; after PR operations, check or launch review using
-[review](../review/SKILL.md).
+PR title/body/label-only updates do not need code validation. Repocli owns check scope and reuse.
+
+Commit, push and PR/MR operations do not trigger review. Decide whether to use the configured
+engine based on user instructions, project requirements and change risk. For an on-demand run,
+follow [review](../review/SKILL.md).

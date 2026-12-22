@@ -38,11 +38,6 @@ STATE_FILENAME = "context.json"   # workspace-level state (single owner: the ref
 # default (fail-open) without touching the others.
 #
 # 「一段一 writer-role」是**判据**，不是描述：拆到哪一层看**谁并发写**，不看它描述什么实体。
-# lint 与 test 在一次 `lifecycle.dispatch` 里并发跑，故各占一段（`branches/<b>/lint.json` /
-# `test.json`）；component worker 各写执行证据，join 后父线程批量更新分支引用，故
-# component 是段**内**的 JSON key，不是目录——拆成目录既不解决那个 race，component id 又不是安全路径
-# 分量（根 component 是 `.`、可含斜杠），当目录还得枚举目录才能读回全集。
-#
 # 段名**不在这里列清单**：曾有个 `REPO_SEGMENTS` 元组，零消费方，且早已与事实脱节（漏了
 # `review` / `remote_branches`）。没人读、又会悄悄过期的清单只会误导——段名的事实源是各
 # `save_segment` 调用点。
@@ -67,13 +62,6 @@ def worktree_state_dir(root: str | Path) -> Path:
 def commit_message_file(root: str | Path) -> Path:
     """One-shot commit input owned by THIS working tree, never the main checkout."""
     return worktree_state_dir(root) / "commit_msg"
-
-
-def tmp_dir(root: str | Path) -> Path:
-    """Ephemera under the repo-domain dir (`.devloop/tmp/`): inter-process hand-offs and logs
-    (such as review.log). The line vs ledgers: mining / audit reads ledgers
-    long-term; tmp is consumed once and safe to delete any time."""
-    return state_dir(root) / "tmp"
 
 
 def branch_segment(branch: str | None, name: str) -> str:

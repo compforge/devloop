@@ -12,7 +12,7 @@ CLI / 输出映射成它。ocr 与 ccr 现在 CLI 同形（ccr 是 ocr 的 fork�
 一个 CLI 不兼容的引擎（别的命令行、库、HTTP API）直接实现 `ReviewEngine` 即可——这正是协议
 存在的意义。
 
-advisory 约束：review 跑在 detach 后台进程里，**绝不能 hang 或崩**。故所有外部调用都带
+为避免引擎异常阻塞 review，所有外部调用都带
 timeout，并吞掉 `TimeoutExpired` / `FileNotFoundError`（二进制被中途卸载的竞态），降级为
 「不可用 / 出错」而非抛异常。
 """

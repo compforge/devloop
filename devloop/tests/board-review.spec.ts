@@ -64,8 +64,8 @@ describe("Review state through the TypeScript Board", () => {
   });
 
   it("includes the failure reason and does not call unknown statuses clean", async () => {
-    record({ status: "error", message: "review runner not found: /plugin/scripts/run_review.py" });
-    expect(await prompt()).toContain("review runner not found");
+    record({ status: "error", message: "review engine timed out" });
+    expect(await prompt()).toContain("review engine timed out");
     record({ status: "interrupted" });
     expect(await prompt()).toContain("review interrupted");
   });
@@ -111,7 +111,7 @@ describe("Review state through the TypeScript Board", () => {
     expect(await (await runtime()).deliverPrompt("session_start") ?? "").not.toContain("Review:");
     expect(await prompt()).toContain("Review: running");
     expect(await prompt()).not.toContain("Review:");
-    record({ status: "error", message: "review runner not found" });
+    record({ status: "error", message: "review engine timed out" });
     expect(await prompt()).toContain("review errored");
     expect(await prompt()).not.toContain("Review:");
     await afterCompact({ cwd: root, harness: "claude", sessionId: "review-session" });

@@ -13222,7 +13222,6 @@ function ensureGitExclude(repo, pattern = "/.devloop/") {
 // lib/config.ts
 var DEFAULTS = {
   workspaces: [],
-  lifecycle: { default: { pre_commit: [], post_commit: [] }, repos: {} },
   arch: {
     default: {
       enabled: false,
@@ -13277,15 +13276,11 @@ function ancestorFiles(root) {
   return found.reverse();
 }
 function resolveLayer(layer, repoKeys) {
-  const result2 = { ...layer };
-  for (const name of ["lifecycle", "arch"]) {
-    if (!(name in layer)) continue;
-    const section = object7(layer[name]);
-    let policy = object7(section.default);
-    for (const key of repoKeys) policy = deepMerge(policy, object7(object7(section.repos)[key]));
-    result2[name] = { ...section, default: policy };
-  }
-  return result2;
+  if (!("arch" in layer)) return layer;
+  const arch = object7(layer.arch);
+  let policy = object7(arch.default);
+  for (const key of repoKeys) policy = deepMerge(policy, object7(object7(arch.repos)[key]));
+  return { ...layer, arch: { ...arch, default: policy } };
 }
 function loadConfig2(repo) {
   const checkout = repo ? resolve5(expandPath(repo)) : void 0;

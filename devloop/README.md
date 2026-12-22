@@ -157,22 +157,10 @@ push 始终发往 origin；branch、worktree、commit、review 和巡检仍以�
 普通配置遵循 **全局默认 < 主仓库 < 当前 worktree**：逐字段就近取值，缺失才向上补全，显式的
 `[]`、`false` 不回退。worktree 放在主仓库目录外也能继承；来源顺序和明确例外见[配置继承](./docs/configuration.md)。
 
-所有 lifecycle hook 默认关闭。验证由 skill 提醒 AI 显式执行；可选的提交后 review 配置如下：
-
-```jsonc
-{
-  "lifecycle": {
-    "default": {
-      "pre_commit": [],
-      "post_commit": ["review"]
-    },
-    "repos": {}
-  },
-  "review": { "tool": "ccr" }
-}
-```
-
-`review` 是异步 signal hook，不阻塞 commit 或 PR/MR；默认引擎是 [CCR](https://github.com/compforge/case-code-review)，也可以配置为 `ocr`。结果会在后续 session 中浮现；已有开放 PR/MR 时还会尝试发布 review comment。
+AI 在提交前按 skill 显式执行验证。提交、推送和创建或更新 PR/MR 都不会自动启动 review。
+AI 按用户要求、项目约定和变更风险决定是否使用 [review skill](./skills/review/SKILL.md)。
+`review.tool` 选择引擎，默认为 [CCR](https://github.com/compforge/case-code-review)，也可设为 `ocr`。
+显式运行后，Board 展示分支结果。若分支有开放 PR/MR，review 还会尝试将 findings 和未完成的评审情况发布到评论区。
 
 Worktree 的保留数量、依赖环境与清理保护由 RepoKit 管理。AI 直接执行原生 PR 写操作或显式 clean，RepoKit 自行维护本地资源。RepoKit 以 merged 为终态，保留 branch refs；超出数量时清理旧 checkout 或环境，未知创建时间视为最旧。配置与手工 `repocli worktree clean` 见 RepoKit 文档。
 
@@ -228,8 +216,7 @@ traecli plugin install devloop@devloop
 
 - [`CONCEPTS.md`](./CONCEPTS.md)：Workspace、Repo、Component、PR/MR 等稳定术语
 - [`docs/loop.md`](./docs/loop.md)：完整开发生命周期
-- [`docs/lifecycle-hooks.md`](./docs/lifecycle-hooks.md)：显式验证与 lifecycle action
-- [`docs/code-review.md`](./docs/code-review.md)：异步 review 与 comment 交付
+- [`docs/code-review.md`](./docs/code-review.md)：按需 review 与 comment 交付
 - [`docs/board.md`](./docs/board.md)：状态组织和上下文投递
 - [`AGENTS.md`](./AGENTS.md)：架构边界与开发约定
 

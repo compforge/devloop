@@ -142,9 +142,13 @@ Use `make check-all` to run all three; Component checks do not recursively run e
 
 ## Configuration
 
-All lifecycle hooks are opt-in. User configuration lives in `~/.devloop/config.json`; a repository or workspace can provide a closer `.devloop/config.json` override. The same configuration controls forge credentials, lifecycle validation/review hooks, review engine selection, and managed-worktree retention.
+User configuration lives in `~/.devloop/config.json`. A repository or workspace can override it in
+`.devloop/config.json`. See the [example](./devloop/config/config.example.json) for review engine
+selection and PR targeting. RepoKit manages Forge access and worktree retention.
 
-See [`config/config.example.json`](./devloop/config/config.example.json) for the complete schema. The default review engine is [CCR](https://github.com/compforge/case-code-review); review is asynchronous and never blocks commit or PR/MR creation.
+[Review](./devloop/skills/review/SKILL.md) runs on demand. The agent decides when to use the configured
+engine (default [CCR](https://github.com/compforge/case-code-review)) based on the request and change risk.
+Commit, push and PR/MR operations never start it automatically.
 
 ## Scope and compatibility
 

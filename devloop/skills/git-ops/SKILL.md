@@ -25,7 +25,7 @@ Before invoking repocli, read [its result and recovery contract](../../reference
 | Task | Read |
 |---|---|
 | Start a feature branch | [Branch](references/branch.md) |
-| Create/resume an isolated checkout | [Worktree](references/worktree.md) |
+| Select or hand off a checkout, inspect overlap or integrate uncommitted contributions | [Worktree](references/worktree.md) |
 | Commit, push, create/reuse PR/MR | [Commit flow](references/commit-flow.md) |
 | Rebase an existing branch | [Rebase](references/rebase.md) |
 | Show/list/update/close/reply on PR/MR | [PR management](references/pr-management.md) |

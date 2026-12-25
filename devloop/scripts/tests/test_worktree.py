@@ -52,7 +52,7 @@ def _add_external_worktree(repo: str, tag: str) -> str:
 
 def _ensure_report(action="created", **fields):
     return {"schemaVersion": "1.0", "command": "repocli worktree ensure", "outcome": "succeeded",
-            "data": {"name": "topic", "checkout": str(Path("/repo/.worktrees/topic").resolve()), "branch": "worktree-topic",
+            "data": {"name": "topic", "checkout": str(Path("/primary/.worktrees/topic").resolve()), "branch": "worktree-topic",
                      "headSha": "a" * 40, "confirmed": True, "action": action, "diagnostics": [], "ready": False, **fields}}
 
 
@@ -64,7 +64,7 @@ def test_creation_resume_and_reuse_delegate_identity_to_repocli():
           patch.object(worktree.git_policy, "local_default_target", return_value="main"),
               patch.object(worktree, "_repocli", return_value=_ensure_report(action)) as run):
             path, actual = worktree.create_or_reuse("/repo", "topic")
-        assert path == str(Path("/repo/.worktrees/topic").resolve()) and actual == message
+        assert path == str(Path("/primary/.worktrees/topic").resolve()) and actual == message
         assert run.call_count == 1
         repo, operation, arguments = run.call_args.args
         assert repo == "/repo" and operation == ("worktree", "ensure")
@@ -103,7 +103,7 @@ def test_partial_checkout_preserves_diagnostic_and_repocli_hint():
           patch.object(worktree.git_policy, "local_default_target", return_value="main"),
           patch.object(worktree, "_repocli", return_value=report) as invoke):
         path, message = worktree.create_or_reuse("/repo", "topic")
-    assert path == str(Path("/repo/.worktrees/topic").resolve())
+    assert path == str(Path("/primary/.worktrees/topic").resolve())
     assert "metadata unavailable" in message and "inspect checkout registration" in message
     assert invoke.call_count == 1
 

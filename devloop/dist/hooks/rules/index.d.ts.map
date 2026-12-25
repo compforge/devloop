@@ -1,1 +1,1 @@
-{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../../../hooks/rules/index.ts"],"names":[],"mappings":"AAaA,OAAO,KAAK,EAAE,IAAI,EAAE,MAAM,iBAAiB,CAAC;AA0M5C,eAAO,MAAM,KAAK,EAAE,SAAS,IAAI,EAAwI,CAAC"}
+{"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../../../hooks/rules/index.ts"],"names":[],"mappings":"AAaA,OAAO,KAAK,EAAE,IAAI,EAAE,MAAM,iBAAiB,CAAC;AAgG5C,eAAO,MAAM,aAAa,EAAE,IA6B3B,CAAC;AA6HF,eAAO,MAAM,KAAK,EAAE,SAAS,IAAI,EAA8G,CAAC"}

@@ -50,6 +50,60 @@ describe("shared session state", () => {
     expect(releaseOwner(root, claude)).toBe(true);
   });
 
+  it("claims before Git and file writes, never on reads, rejected commands or late completions", async () => {
+    const cwd = temporaryRoot("devloop-admission-");
+    execFileSync("git", ["init", "-q", "-b", "feature", cwd]);
+    const invoke = (command: string, session = "guest", event = "PreToolUse") => runProcessHook({
+      hook_event_name: event, cwd, session_id: session, tool_name: "Bash", tool_input: { command },
+    }, claudeProcessAdapter);
+    const denied = { hookSpecificOutput: { permissionDecision: "deny" } };
+    await invoke("git status");
+    await invoke("git commit -m done", "old", "PostToolUse");
+    expect(await invoke("git add -A")).toMatchObject(denied);
+    expect(readOwner(cwd)).toBeUndefined();
+    expect(await invoke("git add a.txt", "owner")).toEqual({});
+    expect(readOwner(cwd)?.session_id).toBe("owner");
+    for (const command of [
+      "git commit -m guest", "git restore a.txt", "git reset -- a.txt", "git switch other",
+      "git checkout -- a.txt", "git add a.txt", "echo hi > a.txt", "echo hi>>a.txt",
+      "repocli worktree merge source --repo .", "repocli git rebase start --repo=.",
+    ]) expect(await invoke(command), command).toMatchObject(denied);
+    for (const command of ["git status", "git stash list", "echo 'x > y'", "repocli worktree merge source --repo . --dry-run"]) {
+      expect(await invoke(command), command).toEqual({});
+    }
+    expect(await runProcessHook({ hook_event_name: "PreToolUse", cwd, session_id: "owner",
+      tool_name: "Bash", tool_input: { command: "git switch other" } }, codexProcessAdapter)).toMatchObject(denied);
+  });
+
+  it("checks explicit destinations across checkouts and leaves unrelated checkouts free on conflict", async () => {
+    const cwd = temporaryRoot("devloop-source-");
+    const target = temporaryRoot("devloop-target-");
+    for (const root of [cwd, target]) execFileSync("git", ["init", "-q", "-b", "topic", root]);
+    expect(acquireOwner(target, { harness: "claude", sessionId: "owner" })).toBe(true);
+    for (const command of [
+      `repocli worktree merge example --repo "${target}"`,
+      `git add local.txt && git -C "${target}" add other.txt`,
+    ]) {
+      expect(await runProcessHook({ hook_event_name: "PreToolUse", cwd, session_id: "guest",
+        tool_name: "Bash", tool_input: { command } }, claudeProcessAdapter))
+        .toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+      expect(readOwner(cwd)).toBeUndefined();
+    }
+  });
+
+  it("allows a new owner after expiry and rejects delayed release by the previous session", () => {
+    const root = temporaryRoot("devloop-expiry-");
+    execFileSync("git", ["init", "-q", root]);
+    const a = { harness: "claude", sessionId: "same", writerPid: 0 };
+    const b = { ...a, harness: "codex" };
+    expect(acquireOwner(root, a, "", 1)).toBe(true);
+    expect(acquireOwner(root, a, "", 1700)).toBe(true);
+    expect(acquireOwner(root, b, "", 1802)).toBe(false);
+    expect(acquireOwner(root, b, "", 3501)).toBe(true);
+    expect(releaseOwner(root, a)).toBe(false);
+    expect(releaseOwner(root, b)).toBe(true);
+  });
+
   it("records tool timing from the TypeScript hook runtime", async () => {
     const root = temporaryRoot("devloop-tools-");
     execFileSync("git", ["init", "-q", root]);

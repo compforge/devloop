@@ -1,8 +1,8 @@
 import { isProtectedBranch } from "../../lib/git-state.js";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { evaluateGate } from "../../domain/context/gate.js";
-import { acquireOwner, repositoryName } from "../../domain/context/session.js";
+import { acquireOwner, foreignOwner, repositoryName } from "../../domain/context/session.js";
 import { pullRequestLabel } from "../../domain/forge.js";
 import { enclosingComponent, findGitRoot } from "../../domain/repo-layout.js";
 import { workspaces } from "../../lib/config.js";
@@ -71,18 +71,82 @@ const protectBranch = {
         return finding("protect-branch", `Refusing \`git commit/push\` on protected branch '${gate.branch ?? "?"}'. Create a feature branch with the devloop branch command first.`, commandLine(value));
     },
 };
-const checkoutOwner = {
-    name: "checkout-owner", failurePolicy: "fail_closed", targetKind: "command",
-    applies: (target) => command(target).subcommand === "switch" || command(target).subcommand === "checkout" && !command(target).args.includes("--"),
-    check: (target, context) => {
-        if (!context.sessionId)
-            return [];
-        const runDirectory = command(target).workingDirectory.path;
-        const repo = runDirectory ? findGitRoot(runDirectory) : undefined;
-        if (!repo)
-            return [];
-        if (!acquireOwner(repo, context.identity))
-            return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
+const GIT_WRITES = new Set([
+    "add", "am", "apply", "checkout", "cherry-pick", "clean", "commit", "merge", "mv", "pull",
+    "rebase", "reset", "restore", "revert", "rm", "switch", "update-index", "read-tree", "checkout-index",
+]);
+function writesCheckout(target) {
+    if (target.subcommand === "stash")
+        return !["list", "show"].includes(target.args[0] ?? "");
+    if (target.subcommand)
+        return GIT_WRITES.has(target.subcommand);
+    if (basename(target.argv[0] ?? "") !== "repocli")
+        return false;
+    const args = target.args;
+    if (args.includes("--help") || args.includes("--dry-run") || args.includes("--plan"))
+        return false;
+    const git = args.indexOf("git");
+    if (git >= 0) {
+        const operation = args[git + 1];
+        const action = args[git + 2];
+        return (operation === "branch" || operation === "commit") && action === "create"
+            || operation === "rebase" && ["start", "continue", "abort", "finish"].includes(action ?? "");
+    }
+    const worktree = args.indexOf("worktree");
+    if (worktree >= 0)
+        return args[worktree + 1] === "merge";
+    if (args.includes("validate")) {
+        return args.some((arg, index) => {
+            const checks = arg === "--check" ? args[index + 1] : arg.startsWith("--check=") ? arg.slice(8) : undefined;
+            return checks?.split(",").includes("format");
+        });
+    }
+    return args[0] === "format";
+}
+function writeDirectory(target) {
+    const cwd = target.workingDirectory.path;
+    if (basename(target.argv[0] ?? "") !== "repocli")
+        return cwd;
+    const index = target.args.findIndex(arg => arg === "--repo" || arg.startsWith("--repo="));
+    if (index < 0)
+        return cwd;
+    const path = target.args[index] === "--repo" ? target.args[index + 1] : target.args[index].slice(7);
+    return path && isAbsolute(path) ? path : cwd && path ? resolve(cwd, path) : undefined;
+}
+// +spec=Resolve all declared write destinations before dispatch. A post-tool event cannot authorize a write.
+// +link=component://devloop/CONCEPTS.md
+export const checkoutOwner = {
+    name: "checkout-owner", failurePolicy: "fail_closed", targetKind: "change", applies: () => true,
+    check: (change, context) => {
+        const destinations = new Map();
+        for (const target of change.targets) {
+            if (target.kind === "file_change") {
+                const fileContext = context.forTarget(target);
+                const repo = fileContext.gitRoot;
+                if (repo && !isIgnored(repo, fileContext.anchorPath))
+                    destinations.set(repo, target.path);
+            }
+            else if (writesCheckout(target)) {
+                const directory = writeDirectory(target);
+                if (!directory)
+                    return finding("checkout-owner", "Unknown write destination. Use an absolute cd, git -C or repocli --repo.", commandLine(target));
+                const repo = findGitRoot(directory);
+                if (repo)
+                    destinations.set(repo, commandLine(target));
+            }
+        }
+        const conflict = (repo, locator) => finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, locator);
+        // Check known conflicts before claiming any part of a multi-checkout invocation.
+        if (destinations.size > 1) {
+            for (const [repo, locator] of destinations) {
+                if (foreignOwner(repo, context.sessionId, context.harness))
+                    return conflict(repo, locator);
+            }
+        }
+        for (const [repo, locator] of destinations) {
+            if (!acquireOwner(repo, context.identity))
+                return conflict(repo, locator);
+        }
         return [];
     },
 };
@@ -143,17 +207,6 @@ const workspaceCwd = {
             return [];
         const names = WorkspaceContext.load(path)?.subprojects.slice(0, 10).map((item) => item.name).join(", ");
         return finding("workspace-cwd", `You're at aggregate workspace '${resolve(path)}', not a subproject. Enter a repository or pass --repo explicitly.${names ? ` Subprojects: ${names}` : ""}`, commandLine(command(target)));
-    },
-};
-const editOwner = {
-    name: "edit-owner", failurePolicy: "fail_closed", targetKind: "file_change", applies: () => true,
-    check: (target, context) => {
-        if (!context.sessionId || !context.gitRoot)
-            return [];
-        const repo = context.gitRoot;
-        if (isIgnored(repo, context.anchorPath || file(target).path))
-            return [];
-        return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
     },
 };
 const branchMerged = {
@@ -235,5 +288,5 @@ const layerDeps = {
         });
     },
 };
-export const RULES = [protectBranch, checkoutOwner, worktreeAdd, addAll, workspaceCwd, pipInstall, editOwner, branchMerged, requirementsEdit, layerDeps];
+export const RULES = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, branchMerged, requirementsEdit, layerDeps];
 //# sourceMappingURL=index.js.map

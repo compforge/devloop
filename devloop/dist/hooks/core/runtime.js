@@ -1,12 +1,12 @@
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { findGitRoot, findAgentsDocument } from "../../domain/repo-layout.js";
 import { WorkspaceContext } from "../../domain/context/workspace.js";
-import { acquireOwner, clearActiveRepo, recordActiveRepo, releaseOwner } from "../../domain/context/session.js";
+import { clearActiveRepo, recordActiveRepo, releaseOwner } from "../../domain/context/session.js";
 import { appendToolCall, TOOL_CALL_SCHEMA, toolCallStartedAt } from "../../domain/context/tool-calls.js";
 import { findContainingWorkspace, maybeRegisterWorkspace } from "../../domain/workspace.js";
 import { boardSession, BoardRuntime } from "../../domain/board/runtime.js";
 import { BoardStore } from "../../domain/board/store.js";
-import { currentBranch, listCheckouts } from "../../lib/git-state.js";
+import { listCheckouts } from "../../lib/git-state.js";
 import { evaluateChange } from "./policy.js";
 /** Refresh discoverable workspace facts and construct the shared Board for session startup. */
 export async function initializeBoard(session) {
@@ -50,8 +50,6 @@ function afterTool({ session, change }) {
         const workspace = findContainingWorkspace(repo);
         if (workspace)
             recordActiveRepo(workspace, repo, session.sessionId);
-        if (target.subcommand !== "fetch")
-            acquireOwner(repo, session, currentBranch(repo) ?? "");
     }
 }
 export function afterFileChanged(path) {

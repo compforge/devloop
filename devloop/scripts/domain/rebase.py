@@ -20,12 +20,11 @@ class RebaseError(Exception):
 
 def _owner(repo: str) -> None:
     identity = session.current_identity()
-    if session.foreign_owner(repo, identity.session_id, harness=identity.harness):
+    if not session.acquire(repo, identity.session_id, "", harness=identity.harness):
         raise RebaseError("checkout belongs to another active session")
 
 
 def _view(repo: str):
-    _owner(repo)
     view = gate.evaluate(repo)
     if not view.branch:
         raise RebaseError("current checkout is detached; select the source branch")
@@ -42,6 +41,11 @@ def _invoke(repo: str, action: str, arguments: list[str] | None = None, *, branc
 
     +link=component://devloop/docs/repository.md
     """
+    if action != "status":
+        try:
+            _owner(repo)
+        except (OSError, ValueError) as error:
+            raise RebaseError(f"checkout ownership unavailable: {error}") from error
     try:
         envelope = run_repocli(repo, ("git", "rebase", action), arguments or [], timeout=300)
         if envelope["outcome"] != "succeeded":
@@ -87,7 +91,6 @@ def start(repo: str, target: str | None = None) -> list[str]:
 
 def continue_rebase(repo: str) -> list[str]:
     # Git is detached while replaying commits; RepoCLI verifies its saved/native identity.
-    _owner(repo)
     return _invoke(repo, "continue")
 
 
@@ -97,7 +100,6 @@ def finish(repo: str) -> list[str]:
 
 
 def abort(repo: str) -> list[str]:
-    _owner(repo)
     return _invoke(repo, "abort")
 
 

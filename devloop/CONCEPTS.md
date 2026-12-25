@@ -55,19 +55,18 @@ devloop 循环（`enter → 提需求 → 开发 → commit/PR → 人工 merge 
 
 聚合工作区下多个 CLI session（claude / codex …）并发操作同一 workspace 是常态；每个 checkout 跨 Harness 同一时刻只属于一个 session：
 
-- **owner**：第一个对该 checkout 做**变更动作**的 session——Edit/Write、切分支 / commit 等会碰可变面（working tree / index / 分支位置）的操作，任一建立占有；通过 RepoKit 原子认领 checkout writer，以 harness 和 session 组成持有者标识，PID 和 TTL 用于回收。Claude、Codex、TRAE、DSH 竞争同一把锁。占有点：edit guard 首笔编辑 / checkout guard / posttool git 变更。**enter / 只读不占有**：enter 只是选中上下文，多 session 并读不互斥。
-- **guest**：除当前 owner 外的其它并发 session（包括其它 Harness）。guest 的两条破坏路径被硬拦——切分支（`checkout_owner_guard`）与直接 Edit/Write（`edit_owner_guard`），统一引导走 managed-worktree 脚本创建隔离 checkout。
-- **gitignored 文件豁免**：guest 写 gitignored 路径（eval 输出、运行日志…）放行——不进 owner 的 status/diff，无混入风险；放行不转移占有权。
-- **释放（两层都有）**：session 正常结束由 SessionEnd 或 agent disposed adapter 立即清掉本 session 的全部运行态（owner 锁含 worktree checkout + active 绑定）；崩溃 / hook 没跑到时退化到 pid 死亡判活，TTL 兜底。
-- 可用 `repocli worktree writer status --repo <checkout>` 查询持有者。
-
-为什么这样设计（acquire 跟活动走、edit 也要拦）见 AGENTS.md〈Owner 锁〉。
+- devloop 以 Harness 和 session ID 共同标识 owner。进入目录和只读查询不占用 checkout。首次受管写入在执行前原子认领，同一身份后续写入续期。
+- TypeScript hook 与 Python workflow 使用每个 checkout 的 Git 管理目录下的 `devloop-owner.sqlite`。SQLite 的 `BEGIN IMMEDIATE` 将检查、认领和释放串行化。即使分支改变，checkout 的 owner 仍然有效。
+- PreToolUse 在其他规则通过后检查文件编辑、显式输出重定向、可识别的 Git 写命令与 RepoCLI 合入目标。普通 gitignored 文件编辑豁免。无法静态识别的脚本副作用仍需由执行环境隔离。
+- 其他 session 可并读，写入被拒时为独立任务创建 worktree。同一任务交接见[交接流程](skills/git-ops/references/worktree.md#hand-off-a-checkout)。
+- SessionEnd 或宿主结束事件只释放本 session 的占用。异常中断后，PID 存活或距上次认领不足 30 分钟时继续保护。没有长期 PID 的宿主只使用超时。
+- RepoKit 按容量和 Git 状态回收 worktree，devloop 占用不会阻止回收。长期任务需留意保留数量和工作成果。
 
 ## Session 运行态
 
 session-scoped 运行状态的统一生命周期约定：**activity 时创建 → SessionEnd / agent disposed 释放 → pid / TTL 兜底过期**；落盘一文件一 owner（owner = session）。实现统一在 `domain/context/session.ts`，三个 Harness 共用。当前两个实例：
 
-- **checkout 占有**：RepoKit 每 checkout 的 writer claim（上节）。
+- **checkout 占有**：devloop 每 checkout 的 owner（上节）。
 - **repo 绑定**：`<workspace_root>/.devloop/active/<session_id>.json`——"该 session 最近在干哪个仓"，喂脚本兜底解析与 workspace 根的 Board turn view。hook 使用 payload 身份，脚本通过 [shell adapter](scripts/host.py) 解析同一对 harness 与 session ID。**绝不读别的 session 的绑定当答案**：无绑定即拒绝兜底、要求显式 `--repo`，他人绑定仅在报错里作候选提示——拿不准时最多麻烦一次，绝不静默走错仓。
 
 ## 验证状态
@@ -95,7 +94,7 @@ Board 展示历史执行事实，提交门禁负责实时有效性。旧记录�
 AGENTS.md 是文字知识源；`.devloop/*.json` 是由 hooks / scripts 维护的结构化运行态，不保存 AGENTS.md 正文。
 
 - Workspace 级：`<workspace_root>/.devloop/context.json`，保存 workspace AGENTS.md 的 References + 文件系统自发现的 subproject 清单（叠加 AGENTS.md 表润色，symlink 子项目附 canonical 路径映射）；`active/<session_id>.json` **一 session 一文件**保存该 session 绑定的最近活跃 repo（脚本在 workspace 根被调用时的解析兜底）——这是 session 态而非 workspace 态，owner 即 session，按 writer-owner 铁律落盘零例外；多 session 各干各的仓互不劫持。语义与生命周期见〈Session 运行态〉。
-- Repo 级按 owner 保存工作流状态：repo 域保留 `agents.json` 知识缓存及 observability ledgers；branch 域保存 `review.json` 等任务证据。Repository metadata、branch/checkout 观测、创建来源与 remote tips 归 RepoKit；validation 执行历史也由 RepoKit 管理。`RepoContext` 查询这些事实形成内存视图，不复制到 `.devloop`。RepoKit 维护每个 checkout 的 writer，一次性 `commit_msg` 留在各 worktree 的 `.devloop`。连续 review history 从 Forge comments 派生。见 [分支状态与决策边界](docs/branch-state.md)。
+- Repo 级按 owner 保存工作流状态：repo 域保留 `agents.json` 知识缓存及 observability ledgers；branch 域保存 `review.json` 等任务证据。Repository metadata、branch/checkout 观测、创建来源与 remote tips 归 RepoKit；validation 执行历史也由 RepoKit 管理。`RepoContext` 查询这些事实形成内存视图，不复制到 `.devloop`。devloop 在各自 Git 管理目录维护 checkout owner，一次性 `commit_msg` 留在各 worktree 的 `.devloop`。连续 review history 从 Forge comments 派生。见 [分支状态与决策边界](docs/branch-state.md)。
 
 ### Board Note 与消费
 

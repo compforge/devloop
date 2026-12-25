@@ -43,8 +43,7 @@ registered callback. Use `--json` for structured evidence, confidence, and diagn
 
 ## Checkout writer
 
-The branch workflow and write guards require repocli 0.110.0+ with `worktree writer` and
-`worktree ensure --owner`. Upgrade the CLI before enabling these guards.
+Devloop owns checkout claims across hooks and scripts. See [handoff](../skills/git-ops/references/worktree.md#hand-off-a-checkout).
 Read-only investigation can share a checkout. For writes, start with the managed
 branch command and continue in its returned checkout. Git and standalone editors
 can still change files without participating in this protocol.

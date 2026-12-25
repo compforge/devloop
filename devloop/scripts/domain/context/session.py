@@ -3,7 +3,7 @@
 The bus has one module per fact-owner grain: repo facts (`repo.py`), workspace
 facts (`workspace.py`), and THIS — facts owned by one CLI session. Modules are
 organized by OWNER, not by where the file happens to sit (the binding lives under
-the workspace dir, the write claim in RepoKit — both are session facts).
+the workspace dir, the write claim in checkout metadata — both are session facts).
 
 Session runtime state follows a single lifecycle (CONCEPTS〈Session 运行态〉):
 created on first activity, released by the Harness session-end adapter,
@@ -13,7 +13,7 @@ instances live here:
 - **active-repo binding** — `<workspace_root>/.devloop/active/<session_id>.json`:
   "which repo is this session working on", feeding the scripts' cwd-independent
   repo resolution and the workspace-root Board view.
-- **checkout writer** — RepoKit stores the claim for this checkout: the first session
+- **checkout writer** — devloop stores the claim for this checkout: the first session
   to mutate a checkout owns it across Claude, Codex, and DSH; guests are routed
   to a worktree.
 
@@ -25,10 +25,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import time
+from contextlib import closing, contextmanager
 from pathlib import Path
 
-from repokit.cli import run as run_repocli
 from repokit.git import state as git_state
 
 from host import SessionIdentity, current_identity, writer_pid
@@ -181,22 +182,11 @@ def active_repo_candidates(ws_root: str | Path) -> list[str]:
     return out
 
 
-# Older devloop releases kept writer records in the checkout. Honor live records
-# through upgrade and release only the current session's own legacy files.
 OWNER_TTL_SEC = 30 * 60
 
 
 def _harness_name(harness: str) -> str:
-    """A stable, path-safe harness name for the per-harness lock filename."""
     return re.sub(r"[^A-Za-z0-9._-]", "-", harness.strip().lower()) or "unknown"
-
-
-def _lock_file(repo: str | Path) -> Path:
-    return store.worktree_state_dir(repo) / "owner.lock"
-
-
-def _legacy_lock_file(repo: str | Path, harness: str) -> Path:
-    return store.worktree_state_dir(repo) / f"{_harness_name(harness)}.owner.lock"
 
 
 def _pid_alive(pid: object) -> bool:
@@ -209,14 +199,6 @@ def _pid_alive(pid: object) -> bool:
     except (OSError, ValueError, TypeError):
         return False
     return True
-
-
-def _legacy_read(repo: str | Path, harness: str = "claude") -> dict | None:
-    try:
-        d = json.loads(_lock_file(repo).read_text())
-        return d if isinstance(d, dict) else None
-    except (OSError, ValueError):
-        return None
 
 
 def _active(owner: dict | None, now: float) -> bool:
@@ -246,70 +228,46 @@ def foreign_owner(
     return None
 
 
-def _legacy_owner(repo: str | Path, now: float | None = None) -> dict | None:
-    """Return the live cross-Harness owner, reading legacy per-Harness locks during migration."""
-    now = time.time() if now is None else now
-    owner = _legacy_read(repo)
-    if _active(owner, now):
-        return owner
+@contextmanager
+def _ownership(repo: str | Path, *, create: bool = False):
+    """+spec=Share the per-checkout SQLite transaction with domain/context/session.ts.
+    +link=component://devloop/CONCEPTS.md
+    """
+    if not create and not (Path(repo) / ".git").exists():
+        yield None
+        return
+    info = git_state.checkout_at(str(repo))
+    if info is None:
+        raise ValueError(f"missing checkout: {repo}")
+    if Path(info.root).resolve() != Path(repo).resolve():
+        raise ValueError(f"expected a checkout root: {repo}")
+    path = Path(info.git_dir) / "devloop-owner.sqlite"
+    if not create and not path.exists():
+        yield None
+        return
     try:
-        locks = store.worktree_state_dir(repo).glob("*.owner.lock")
-        for path in locks:
-            try:
-                owner = json.loads(path.read_text())
-            except (OSError, ValueError):
-                continue
-            if isinstance(owner, dict) and _active(owner, now):
-                return owner
-    except OSError:
-        pass
-    return None
+        with closing(sqlite3.connect(path, timeout=1.5)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK(id=1), "
+                       "harness TEXT NOT NULL, session_id TEXT NOT NULL, pid INTEGER NOT NULL, acquired_at REAL NOT NULL)")
+            yield db
+    except sqlite3.Error as error:
+        raise ValueError(f"checkout ownership unavailable for {repo}: {error}") from error
 
 
-def _release_legacy(repo: str | Path, session_id: str, *, harness: str = "claude") -> bool:
-    if not session_id:
-        return False
-    harness = _harness_name(harness)
-    owner = _legacy_read(repo)
-    released = False
-    if owner and owner.get("session_id") == session_id and owner.get("harness") == harness:
-        try:
-            _lock_file(repo).unlink()
-        except OSError:
-            pass
-        else:
-            released = True
-    legacy = _legacy_lock_file(repo, harness)
-    try:
-        value = json.loads(legacy.read_text())
-        if not isinstance(value, dict) or value.get("session_id") != session_id:
-            return released
-        legacy.unlink()
-        return True
-    except (OSError, ValueError):
-        return released
-
-
-def writer_id(harness: str, session_id: str) -> str:
-    return f"{_harness_name(harness)}:{session_id}"
-
-
-def _writer(repo: str | Path, action: str, args: list[str]) -> dict:
-    result = run_repocli(str(repo), ("worktree", "writer", action), args, timeout=5)
-    data = result.get("data") or {}
-    if result["outcome"] != "succeeded" or data.get("checkout") != str(Path(repo).resolve()):
-        raise ValueError(f"repocli worktree writer {action} unavailable for {repo}: {result.get('error')}")
-    return data
+def _current(db: sqlite3.Connection) -> dict | None:
+    row = db.execute("SELECT harness, session_id, pid, acquired_at FROM owner WHERE id=1").fetchone()
+    return dict(row) if row else None
 
 
 def active_owner(repo: str | Path, now: float | None = None) -> dict | None:
-    data = _writer(repo, "status", [])
-    if data.get("action") == "free":
-        return _legacy_owner(repo, now)
-    record = data["writer"]
-    harness, _, sid = record["owner"].partition(":")
-    return {"harness": harness, "session_id": sid or record["owner"], "pid": record["pid"],
-            "branch": git_state.get_current_branch(str(repo)) or ""}
+    with _ownership(repo) as db:
+        owner = _current(db) if db else None
+    if owner and _active(owner, time.time() if now is None else now):
+        owner["branch"] = git_state.get_current_branch(str(repo)) or ""
+        return owner
+    return None
 
 
 def read(repo: str | Path, harness: str = "claude") -> dict | None:
@@ -319,22 +277,21 @@ def read(repo: str | Path, harness: str = "claude") -> dict | None:
 def release(repo: str | Path, session_id: str, *, harness: str = "claude") -> bool:
     if not session_id:
         return False
-    result = _writer(repo, "release", ["--owner", writer_id(harness, session_id)])
-    legacy = _release_legacy(repo, session_id, harness=harness)
-    return result["action"] == "released" or legacy
+    with _ownership(repo) as db:
+        return db is not None and db.execute("DELETE FROM owner WHERE harness=? AND session_id=?",
+                                             (_harness_name(harness), session_id)).rowcount == 1
 
 
 def acquire(repo: str | Path, session_id: str, branch: str, *, harness: str = "claude",
             pid: int | None = None, now: float | None = None) -> bool:
     if not session_id:
         return active_owner(repo, now) is None
-    legacy = _legacy_owner(repo, now)
-    if legacy and (legacy.get("session_id"), legacy.get("harness")) != (session_id, _harness_name(harness)):
-        return False
-    owner = writer_id(harness, session_id)
-    data = _writer(repo, "claim", ["--owner", owner, "--pid", str(writer_pid(harness) if pid is None else pid)])
-    if data["action"] == "busy":
-        return False
-    if data["action"] != "claimed" or (data.get("writer") or {}).get("owner") != owner:
-        raise ValueError("unconfirmed checkout writer claim")
-    return True
+    harness = _harness_name(harness)
+    with _ownership(repo, create=True) as db:
+        at = time.time() if now is None else now
+        owner = _current(db)
+        if owner and _active(owner, at) and (owner["session_id"], owner["harness"]) != (session_id, harness):
+            return False
+        db.execute("INSERT OR REPLACE INTO owner (id,harness,session_id,pid,acquired_at) VALUES (1,?,?,?,?)",
+                   (harness, session_id, writer_pid(harness) if pid is None else pid, at))
+        return True

@@ -92,7 +92,7 @@ def _owner_error(repo: str, identity: session.SessionIdentity) -> BranchError:
     branch = owner.get("branch") or "?"
     sid = str(owner.get("session_id") or "")[:8]
     return CheckoutOwned(
-        f"checkout is owned by another {identity.harness} session "
+        f"checkout is owned by another {owner.get('harness') or identity.harness} session "
         f"(branch {branch!r}, session {sid}…); create a managed worktree with "
         "<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/checkout.py <repo> --worktree <tag>"
     )

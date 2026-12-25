@@ -38,7 +38,7 @@ def rejected(operation, text):
 
 def test_start_delegates_selected_policy_without_local_transaction():
     with (patch.object(rebase.gate, "evaluate", return_value=view()),
-          patch.object(rebase.session, "foreign_owner", return_value=None),
+          patch.object(rebase.session, "acquire", return_value=True),
           patch.object(rebase, "run_repocli", return_value=response("start", "ready")) as run,
           patch.object(rebase.RepoContext, "refresh_branch") as refresh):
         plan = rebase.start("/repo")
@@ -53,14 +53,16 @@ def test_development_policy_rejects_protected_inactive_or_mismatched_target():
                                (view(state="merged"), None, "merged or closed"),
                                (view(), "release", "differs")]:
         with (patch.object(rebase.gate, "evaluate", return_value=v),
-              patch.object(rebase.session, "foreign_owner", return_value=None),
+              patch.object(rebase.session, "acquire") as claim,
               patch.object(rebase, "run_repocli") as run):
             rejected(lambda: rebase.start("/repo", target), message)
+            claim.assert_not_called()
             run.assert_not_called()
 
 
 def test_foreign_session_blocks_mutations_but_not_status():
-    with (patch.object(rebase.session, "foreign_owner", return_value={"session_id": "other"}),
+    with (patch.object(rebase.gate, "evaluate", return_value=view()),
+          patch.object(rebase.session, "acquire", return_value=False),
           patch.object(rebase, "run_repocli", return_value=response("status", "paused")) as run):
         for action in (rebase.start, rebase.continue_rebase, rebase.finish, rebase.abort):
             rejected(lambda: action("/repo"), "another active session")
@@ -71,7 +73,7 @@ def test_foreign_session_blocks_mutations_but_not_status():
 def test_continue_and_abort_allow_git_detached_state_without_pr_lookup():
     for action, phase, operation in [("continue", "paused", rebase.continue_rebase),
                                      ("abort", "aborted", rebase.abort)]:
-        with (patch.object(rebase.session, "foreign_owner", return_value=None),
+        with (patch.object(rebase.session, "acquire", return_value=True),
               patch.object(rebase.gate, "evaluate", side_effect=AssertionError("no PR lookup while detached")),
               patch.object(rebase, "run_repocli", return_value=response(action, phase)),
               patch.object(rebase.RepoContext, "refresh_branch")):
@@ -81,14 +83,14 @@ def test_continue_and_abort_allow_git_detached_state_without_pr_lookup():
 def test_failure_unknown_and_unconfirmed_reports_never_refresh_context():
     for outcome in ("failed", "unknown", "partial"):
         report = response("continue", "paused"); report.update(outcome=outcome, error={"message": "inspect before retry"})
-        with (patch.object(rebase.session, "foreign_owner", return_value=None),
+        with (patch.object(rebase.session, "acquire", return_value=True),
               patch.object(rebase, "run_repocli", return_value=report),
               patch.object(rebase.RepoContext, "refresh_branch") as refresh):
             rejected(lambda: rebase.continue_rebase("/repo"), outcome)
             refresh.assert_not_called()
     for fields in ({"checkout": "/elsewhere"}, {"confirmed": False}, {"phase": "published"},
                    {"transaction": None}, {"diagnostics": [None]}):
-        with (patch.object(rebase.session, "foreign_owner", return_value=None),
+        with (patch.object(rebase.session, "acquire", return_value=True),
               patch.object(rebase, "run_repocli", return_value=response("continue", "paused", **fields)),
               patch.object(rebase.RepoContext, "refresh_branch") as refresh):
             rejected(lambda: rebase.continue_rebase("/repo"), "unavailable")
@@ -98,7 +100,7 @@ def test_failure_unknown_and_unconfirmed_reports_never_refresh_context():
 def test_finish_rechecks_policy_and_confirmed_publication_survives_context_warning():
     report = response("finish", "published", diagnostics=[{"message": "record warning"}])
     with (patch.object(rebase.gate, "evaluate", return_value=view()),
-          patch.object(rebase.session, "foreign_owner", return_value=None),
+          patch.object(rebase.session, "acquire", return_value=True),
           patch.object(rebase, "run_repocli", return_value=report) as run,
           patch.object(rebase.RepoContext, "refresh_branch", side_effect=OSError("metadata unavailable"))):
         plan = rebase.finish("/repo")

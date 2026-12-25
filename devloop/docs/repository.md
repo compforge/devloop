@@ -100,7 +100,7 @@ checkout 创建归 `domain/worktree.py`，Component 验收与路径约束归 `do
 新任务优先使用空闲且干净的主 checkout。并发写入或主 checkout 有无关改动时使用独立 worktree。
 已有分支在原 checkout 继续。RepoKit 只在新增 checkout（`created`、`resumed`）时自动维护当前 clone，
 复用、准备依赖和 PR 写操作均不触发回收。按创建时间从新到旧，`max_prepared` 之外释放可回收的依赖和产物，
-`max_count` 之外删除符合条件的 worktree，保留分支。主 checkout 不占名额，活跃 writer 受保护。
+`max_count` 之外删除符合条件的 worktree，保留分支。主 checkout 不占名额。devloop 占用不参与容量判断。双零配置停用自动回收，显式清理需要确认。
 显式 `worktree clean` 面向指定 clone，全局 `clean` 还会扫描登记仓库并回收过期缓存。
 devloop 没有 after_success 清理回调、周期 task、monitor 注册或 Harness 活动触发的扫描进程。
 用户要求清理时，AI 按 monitor skill 直接执行 CLI；纯状态查询不清理。

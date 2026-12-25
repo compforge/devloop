@@ -26,7 +26,7 @@ devloop 的两个杠杆沿循环分布：**状态源 + Board**（软提示）覆
 | 1 | enter 子模块 | `cd` → `CwdChanged` | TS `afterCwdChanged` | 刷新 repo 段状态；记 `active.json`（不占有 owner 锁——enter 只选上下文） |
 | 2 | 每轮对话 | `UserPromptSubmit` | TS `userPromptOutput` | Board 按相关性投递变化/到期的 session/turn/event items，ui_only 不进入 prompt；`PostCompact` 只令状态 items 重放；AGENTS.md 被改时 `FileChanged` → TS `afterFileChanged` 刷新事实 |
 | 2b | 开始新工作 | 新任务需要独立 branch | `scripts/branch.py create` | 刷新 `origin/<target>`；clean checkout 上创建 branch、由 RepoKit 记录创建来源，devloop 占有 owner 锁；外来 owner 引导 managed worktree |
-| 3 | 开发（编辑与命令） | `PreToolUse` | `beginTool` 记录调用起点；策略引擎规则处理编辑面（owner / branch merged / requirements）与命令面（保护分支 / checkout owner / worktree add / add-all / workspace cwd / pytest / pip） | 最近一小时的调用起点追加到 repo 的 `.devloop/tool-calls.jsonl`；策略 deny 或放行，全部 fail-open |
+| 3 | 开发（编辑与命令） | `PreToolUse` | `beginTool` 记录调用起点；策略引擎规则处理编辑面（owner / branch merged / requirements）与命令面（保护分支 / checkout owner / worktree add / add-all / workspace cwd / pytest / pip） | 最近一小时的调用起点追加到 repo 的 `.devloop/tool-calls.jsonl`；策略 deny 或放行，owner 检查失败时拒绝写入 |
 | 3' | 开发后效 | `PostToolUse` / `PostToolUseFailure` | `finishTool` 记录终态并处理成功调用 | 时间线追加完成结果并滚动清理；git 状态命令后按**位置感知的有效目录**刷新对应 repo 的 branch 段。时间线不参与验证；检查执行与复用由 repocli 管理 |
 | 4 | 验证 | AI 按 validate skill 显式执行 | `repocli validate` → 可选 `format` → `lint ‖ test ‖ build` | repocli 保存各 check 的结果与复用历史 |
 | 5 | 提交 / PR | `/gcam` `/gcamp` `/gcampr` | `commit_flow`（PLAN banner 自陈） | 复用 `domain.branch` 承载兼容的 edit-then-cut；可重复的 `--file` 收敛 staging；外来提交自检；AI 直接调用 repocli 创建或更新 PR |
@@ -49,7 +49,7 @@ cut off origin/<target> → healthy ──push+PR──▶ in-flight ──人�
 - **repo 解析链**（拍 1 / 3 / 4 / 5 都用）：显式 `--repo` → cwd 所在仓库 → `active.json` 最近活跃仓；guard 侧按命令段的有效执行目录（`-C` > cd 前缀 > cwd）归属。见 CONCEPTS.md〈脚本的 repo 解析〉。
 - **tool-call 时间线**（拍 3 / 3'）：devloop 只记录原始 tool 名、阶段、结果与时间，不解释 read/write；外部 loop 在最近一小时窗口上自行归类和决策。追加与压缩共用短锁，避免原子替换吞掉并发写入。
 - **分支四态**（拍 2 的提示内容、拍 3 / 5 的拦截依据）：protected / healthy / in-flight / inactive，全部由 repocli 查询结果派生、不存 bool。见 CONCEPTS.md〈分支状态流转〉。
-- **owner 锁**（拍 3 / 3' 第一笔变更动作 acquire + enforce）：第一个动手的 session 占有 checkout，guest 的切分支与编辑被拦、引导 worktree；enter / 只读不占有。见 CONCEPTS.md〈Owner / guest session〉。
+- **owner 锁**（拍 3 写前认领与核验）：第一个动手的 session 占有 checkout，guest 的切分支与编辑被拦、引导 worktree；enter / 只读不占有。见 CONCEPTS.md〈Owner / guest session〉。
 
 ---
 
@@ -60,4 +60,4 @@ cut off origin/<target> → healthy ──push+PR──▶ in-flight ──人�
 - **按需 review**：AI 根据明确要求和变更风险决定是否启动[评审](./code-review.md)。提交和 PR 操作都不触发评审。
 - **为什么循环里到处是"派生不存 bool"**：拍 6/7 的状态翻转发生在 AI 范围外（人工 merge），任何落盘的 bool 都会过期；按 repocli 查询结果现算，切分支即自动失效、无人去清。
 - **资源维护归 RepoKit**：原生 PR 写操作和显式 clean 复用当前 PR 观察与保护规则。devloop 不注册周期清理，也不在 Harness 活动时扫描仓库。
-- **为什么 guard 全部 fail-open**：循环的主产出是开发本身，guard 是护栏不是闸门——任何 guard 内部错误都不得打断用户的工具调用（`hook_io` runner 保证）。命令侧守卫同理采用风险黑名单而非白名单：宁可放过少数未知风险，也不因无法穷举命令生态而误拦正常操作。
+- **为什么 guard owner 检查失败时拒绝写入**：循环的主产出是开发本身，guard 是护栏不是闸门——任何 guard 内部错误都不得打断用户的工具调用（`hook_io` runner 保证）。命令侧守卫同理采用风险黑名单而非白名单：宁可放过少数未知风险，也不因无法穷举命令生态而误拦正常操作。

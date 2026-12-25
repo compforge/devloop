@@ -27,6 +27,9 @@ within the authorized scope. Do not expand a one-repository request to a global 
 30-day threshold expires repository caches, not every worktree older than 30 days. Both
 cleanup commands use the same service and repository retention policy. RepoKit owns PR evidence, worktree protections and
 `max_count` / `max_prepared`; do not duplicate those rules or remove directories manually.
+The retention window counts creation order. A devloop session claim cannot prevent
+removal of an older worktree or its uncommitted files. When both limits are zero,
+review the preview and use `--yes` with JSON only after the user confirms removal.
 RepoKit preserves primary checkouts, branch refs, config.json and local checkout registration.
 Retained worktrees remain discoverable on later sweeps; devloop does not rebuild the inventory
 or renew access just to maintain it. Missing credentials are resolved in RepoKit config.json.

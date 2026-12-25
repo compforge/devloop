@@ -82,7 +82,7 @@ Antigravity CLI 通过 `.antigravity-plugin/plugin.json` 和根目录的 `hooks.
 - `SessionStart` 初始化 Board，`PreInvocation` 投递 Board delta。输出使用 `injectSteps`，宿主保留注入历史。
 - `PreToolUse` 把 `run_command`、`write_file` 和 `edit_file` 投影到共享 guard。仓库位置来自 payload 的 `cwd` 和工具目标，hook 进程在插件目录执行。显式拒绝使用原生 `decision: "deny"`。
 - `PostToolUse` 用原生 call ID 关联记录，宿主的 `error` 表示工具失败。已知 daemon 不登记成功终态，其他调用的完成记录表示 hook 所见的工具结果。
-- Hook 使用 `conversationId`，命令侧读取 `ANTIGRAVITY_CONVERSATION_ID`。writer 使用 RepoKit 的过期时间。完全空闲的 `Stop` 释放已定位 checkout 的 writer，并保留当前会话的 Board 状态。
+- Hook 使用 `conversationId`，命令侧读取 `ANTIGRAVITY_CONVERSATION_ID`。owner 使用 devloop 的 30 分钟过期时间。完全空闲的 `Stop` 释放已定位 checkout 的 writer，并保留当前会话的 Board 状态。
 
 用 `agy plugin validate ./devloop` 检查插件加载结构。测试套件用官方字段构造的 payload 执行打包产物。
 验收真实宿主时，检查 `/hooks` 和 skill 加载、命令侧会话身份、Board 增量、实际工具拒绝和后台工具完成语义。

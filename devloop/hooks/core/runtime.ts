@@ -1,12 +1,12 @@
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { findGitRoot, findAgentsDocument } from "../../domain/repo-layout.js";
 import { WorkspaceContext } from "../../domain/context/workspace.js";
-import { acquireOwner, clearActiveRepo, recordActiveRepo, releaseOwner, type CodingSession, type SessionIdentity } from "../../domain/context/session.js";
+import { clearActiveRepo, recordActiveRepo, releaseOwner, type CodingSession, type SessionIdentity } from "../../domain/context/session.js";
 import { appendToolCall, TOOL_CALL_SCHEMA, toolCallStartedAt } from "../../domain/context/tool-calls.js";
 import { findContainingWorkspace, maybeRegisterWorkspace } from "../../domain/workspace.js";
 import { boardSession, BoardRuntime } from "../../domain/board/runtime.js";
 import { BoardStore } from "../../domain/board/store.js";
-import { currentBranch, listCheckouts } from "../../lib/git-state.js";
+import { listCheckouts } from "../../lib/git-state.js";
 import type { Change, Decision } from "./domain.js";
 import { evaluateChange } from "./policy.js";
 
@@ -52,7 +52,6 @@ function afterTool({ session, change }: ToolCall): void {
     if (target.kind !== "command" || !target.subcommand || !STATE_SUBCOMMANDS.has(target.subcommand) || !target.workingDirectory.path) continue;
     const repo = findGitRoot(target.workingDirectory.path); if (!repo) continue;
     const workspace = findContainingWorkspace(repo); if (workspace) recordActiveRepo(workspace, repo, session.sessionId);
-    if (target.subcommand !== "fetch") acquireOwner(repo, session, currentBranch(repo) ?? "");
   }
 }
 

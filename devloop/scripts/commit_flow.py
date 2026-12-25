@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from domain import branch as branch_domain, repo as repo_model, commit as commit_domain  # noqa: E402
-from domain.context import RepoContext, gate, record_active_repo, store
+from domain.context import RepoContext, gate, record_active_repo, session, store
 from domain.forge import ForgeError, PullRequest, pr_label  # noqa: E402
 import command as cli
 from repokit.git import state as git_state
@@ -343,12 +343,15 @@ def main(argv: list[str]) -> int:
         f"branch={gv.branch} target={intent.target}"
     ]
     try:
+        identity = session.current_identity()
+        if not session.acquire(intent.repo, identity.session_id, gv.branch or "", harness=identity.harness):
+            raise SmartError("checkout belongs to another active session")
         branch = prepare_branch(intent, gv, plan)
         prepared = commit_domain.prepare(intent.repo, branch.branch, intent.files)
         staged = stage_and_commit(intent, prepared, plan)
         publish(intent, branch, staged, plan)
         RepoContext.refresh_branch(intent.repo)
-    except (SmartError, commit_domain.CommitError, OSError) as e:
+    except (SmartError, commit_domain.CommitError, OSError, ValueError) as e:
         _banner(plan)
         print(f"\n✗ {e}", file=sys.stderr)
         return 1

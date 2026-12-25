@@ -1,11 +1,14 @@
 import { evaluate } from "./engine.js";
 import { PolicyContext } from "./context.js";
-import { RULES } from "../rules/index.js";
+import { checkoutOwner, RULES } from "../rules/index.js";
 import { recordDeniedDecision } from "../friction.js";
 /** Evaluate normalized changes independently of host event and tool schemas. */
 export async function evaluateChange(change, identity) {
     const context = new PolicyContext(change.cwd, identity);
-    const result = await evaluate(change, context, RULES);
+    // Only claim after all read-only guards have admitted the invocation.
+    const checks = await evaluate(change, context, RULES);
+    const ownership = checks.action === "deny" ? undefined : await evaluate(change, context, [checkoutOwner]);
+    const result = ownership?.action === "deny" ? ownership : checks;
     if (result.action === "deny" && context.gitRoot) {
         recordDeniedDecision(context.gitRoot, result, {
             tool: change.tool,

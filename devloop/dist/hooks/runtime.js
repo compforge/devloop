@@ -13446,9 +13446,6 @@ function sharedStateRoot(root) {
 function stateDirectory(root) {
   return join14(sharedStateRoot(resolve8(root)), STATE_DIRECTORY_NAME);
 }
-function workingTreeStateDirectory(root) {
-  return join14(resolve8(root), STATE_DIRECTORY_NAME);
-}
 function branchSegment(branch, name) {
   return `branches/${branch ?? "@detached"}/${name}`;
 }
@@ -13635,48 +13632,12 @@ function findContainingWorkspace(path) {
 }
 
 // domain/context/session.ts
-import { realpathSync as realpathSync5, existsSync as existsSync9, mkdirSync as mkdirSync4, readFileSync as readFileSync5, readdirSync as readdirSync2, renameSync as renameSync3, statSync as statSync3, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync9, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, statSync as statSync3, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
 import { basename as basename6, dirname as dirname10, join as join17, resolve as resolve11 } from "node:path";
-
-// lib/process.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
-function runCommand(command2, args, options = {}) {
-  const spawnOptions = {
-    cwd: options.cwd,
-    env: options.env,
-    input: options.input,
-    timeout: options.timeoutMs ?? 5e3,
-    encoding: "utf8",
-    stdio: ["pipe", "pipe", "pipe"]
-  };
-  const result2 = spawnSync2(command2, [...args], spawnOptions);
-  const code = result2.status ?? -1;
-  return {
-    code,
-    stdout: (result2.stdout ?? "").trim(),
-    stderr: (result2.stderr ?? result2.error?.message ?? "").trim(),
-    ok: code === 0
-  };
-}
-
-// domain/context/session.ts
+import { createRequire as createRequire2 } from "node:module";
 var OWNER_TTL_SECONDS = 1800;
 function safeHarness(harness) {
   return harness.trim().toLowerCase().replace(/[^A-Za-z0-9._-]/g, "-") || "unknown";
-}
-function lockFile(repo) {
-  return join17(workingTreeStateDirectory(repo), "owner.lock");
-}
-function legacyLockFile(repo, harness) {
-  return join17(workingTreeStateDirectory(repo), `${safeHarness(harness)}.owner.lock`);
-}
-function readOwnerFile(path) {
-  try {
-    const value = JSON.parse(readFileSync5(path, "utf8"));
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
-  } catch {
-    return void 0;
-  }
 }
 function pidAlive(pid) {
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid < 1) return false;
@@ -13688,70 +13649,56 @@ function pidAlive(pid) {
   }
 }
 function active(owner2, at) {
-  return owner2 !== void 0 && (pidAlive(owner2.pid) || at - (owner2.acquired_at ?? 0) < OWNER_TTL_SECONDS);
+  return owner2 !== void 0 && (pidAlive(owner2.pid) || at - owner2.acquired_at < OWNER_TTL_SECONDS);
 }
-function legacyOwner(repo, at = now()) {
-  const current = readOwnerFile(lockFile(repo));
-  if (active(current, at)) return current;
+function foreignOwner(repo, sessionId, harness, at = now()) {
+  const owner2 = anyActiveOwner(repo, at);
+  return owner2 && (owner2.session_id !== sessionId || owner2.harness !== safeHarness(harness)) ? owner2 : void 0;
+}
+function ownership(repo, create, run) {
+  const checkout = checkoutAt(repo);
+  if (!checkout) {
+    if (!create) return void 0;
+    throw new Error(`Missing checkout at ${repo}`);
+  }
+  const path = join17(checkout.gitDir, "devloop-owner.sqlite");
+  if (!create && !existsSync9(path)) return void 0;
+  const { DatabaseSync } = createRequire2(import.meta.url)("node:sqlite");
+  const db = new DatabaseSync(path);
   try {
-    for (const name of readdirSync2(workingTreeStateDirectory(repo))) {
-      if (!name.endsWith(".owner.lock")) continue;
-      const owner2 = readOwnerFile(join17(workingTreeStateDirectory(repo), name));
-      if (active(owner2, at)) return owner2;
-    }
-  } catch {
+    db.exec(`PRAGMA busy_timeout=1500;
+      BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS owner (
+        id INTEGER PRIMARY KEY CHECK(id=1), harness TEXT NOT NULL, session_id TEXT NOT NULL,
+        pid INTEGER NOT NULL, acquired_at REAL NOT NULL
+      )`);
+    const result2 = run(db);
+    db.exec("COMMIT");
+    return result2;
+  } finally {
+    db.close();
   }
-  return void 0;
 }
-function writer(repo, action, args) {
-  const result2 = runCommand("repocli", ["worktree", "writer", action, ...args, "--repo", repo, "--json", "--timeout", "4s"]);
-  if (!result2.ok) throw new Error(`repocli worktree writer ${action} failed for ${repo}: ${result2.stderr || result2.stdout}`);
-  const reply = JSON.parse(result2.stdout);
-  if (reply.command !== `repocli worktree writer ${action}` || reply.outcome !== "succeeded" || reply.data?.checkout !== realpathSync5(repo)) {
-    throw new Error(`Unconfirmed checkout writer ${action} for ${repo}`);
-  }
-  return reply.data;
+function currentOwner(db) {
+  return db.prepare("SELECT harness, session_id, pid, acquired_at FROM owner WHERE id=1").get();
 }
 function anyActiveOwner(repo, at = now()) {
-  const status = writer(repo, "status", []);
-  if (status.action === "free") return legacyOwner(repo, at);
-  if (!status.writer || status.action !== "held") throw new Error("Invalid checkout writer status");
-  const { owner: owner2, pid } = status.writer;
-  const [harness = "unknown", ...parts] = owner2.split(":");
-  return { harness, session_id: parts.join(":") || owner2, branch: currentBranch(repo) ?? "", pid };
+  const owner2 = ownership(repo, false, currentOwner);
+  return owner2 && active(owner2, at) ? { ...owner2, branch: currentBranch(repo) ?? "" } : void 0;
 }
 function acquireOwner(repo, identity, _branch = "", at = now(), pid = identity.writerPid ?? process.ppid) {
   if (!identity.sessionId) return !anyActiveOwner(repo, at);
   const harness = safeHarness(identity.harness);
-  const legacy = legacyOwner(repo, at);
-  if (legacy && (legacy.session_id !== identity.sessionId || legacy.harness !== harness)) return false;
-  const owner2 = `${harness}:${identity.sessionId}`;
-  const state = writer(repo, "claim", ["--owner", owner2, "--pid", String(pid)]);
-  if (state.action === "busy") return false;
-  if (state.action !== "claimed" || state.writer?.owner !== owner2) throw new Error("Unconfirmed checkout writer claim");
-  return true;
+  return ownership(repo, true, (db) => {
+    const owner2 = currentOwner(db);
+    if (owner2 && active(owner2, at) && (owner2.harness !== harness || owner2.session_id !== identity.sessionId)) return false;
+    db.prepare("INSERT OR REPLACE INTO owner (id,harness,session_id,pid,acquired_at) VALUES (1,?,?,?,?)").run(harness, identity.sessionId, pid, at);
+    return true;
+  }) === true;
 }
 function releaseOwner(repo, identity) {
   if (!identity.sessionId) return false;
-  const harness = safeHarness(identity.harness);
-  let released = writer(repo, "release", ["--owner", `${harness}:${identity.sessionId}`]).action === "released";
-  const current = readOwnerFile(lockFile(repo));
-  if (current?.session_id === identity.sessionId && current.harness === harness) {
-    try {
-      unlinkSync(lockFile(repo));
-      released = true;
-    } catch {
-    }
-  }
-  const legacy = readOwnerFile(legacyLockFile(repo, harness));
-  if (legacy?.session_id === identity.sessionId) {
-    try {
-      unlinkSync(legacyLockFile(repo, harness));
-      released = true;
-    } catch {
-    }
-  }
-  return released;
+  return ownership(repo, false, (db) => db.prepare("DELETE FROM owner WHERE harness=? AND session_id=?").run(safeHarness(identity.harness), identity.sessionId).changes === 1) === true;
 }
 function repositoryName(repo) {
   return basename6(repo);
@@ -14050,7 +13997,7 @@ async function projectNotes(root, workspace, repo, staleBindingHours) {
 // domain/board/store.ts
 import { createHash as createHash7, randomUUID as randomUUID2 } from "node:crypto";
 import { mkdir as mkdir2, open as open6, readFile as readFile4, rename as rename2, rm as rm3 } from "node:fs/promises";
-import { createRequire as createRequire2 } from "node:module";
+import { createRequire as createRequire3 } from "node:module";
 import { join as join18 } from "node:path";
 import { setTimeout as delay5 } from "node:timers/promises";
 
@@ -14128,7 +14075,7 @@ var BoardStore = class {
   async locked(operation, run) {
     try {
       await mkdir2(this.directory, { recursive: true, mode: 448 });
-      const { flockSync } = createRequire2(import.meta.url)("fs-ext");
+      const { flockSync } = createRequire3(import.meta.url)("fs-ext");
       const file2 = await open6(this.path + ".lock", "a+", 384);
       let owned = false;
       try {
@@ -14341,7 +14288,7 @@ var PolicyContext = class _PolicyContext {
 
 // hooks/rules/index.ts
 import { existsSync as existsSync10, readFileSync as readFileSync6 } from "node:fs";
-import { basename as basename8, dirname as dirname12, extname, join as join19, resolve as resolve13 } from "node:path";
+import { basename as basename8, dirname as dirname12, extname, isAbsolute as isAbsolute4, join as join19, resolve as resolve13 } from "node:path";
 
 // domain/context/gate.ts
 async function evaluateGate(repo) {
@@ -14432,17 +14379,85 @@ var protectBranch = {
     return finding("protect-branch", `Refusing \`git commit/push\` on protected branch '${gate.branch ?? "?"}'. Create a feature branch with the devloop branch command first.`, commandLine(value));
   }
 };
+var GIT_WRITES = /* @__PURE__ */ new Set([
+  "add",
+  "am",
+  "apply",
+  "checkout",
+  "cherry-pick",
+  "clean",
+  "commit",
+  "merge",
+  "mv",
+  "pull",
+  "rebase",
+  "reset",
+  "restore",
+  "revert",
+  "rm",
+  "switch",
+  "update-index",
+  "read-tree",
+  "checkout-index"
+]);
+function writesCheckout(target) {
+  if (target.subcommand === "stash") return !["list", "show"].includes(target.args[0] ?? "");
+  if (target.subcommand) return GIT_WRITES.has(target.subcommand);
+  if (basename8(target.argv[0] ?? "") !== "repocli") return false;
+  const args = target.args;
+  if (args.includes("--help") || args.includes("--dry-run") || args.includes("--plan")) return false;
+  const git = args.indexOf("git");
+  if (git >= 0) {
+    const operation = args[git + 1];
+    const action = args[git + 2];
+    return (operation === "branch" || operation === "commit") && action === "create" || operation === "rebase" && ["start", "continue", "abort", "finish"].includes(action ?? "");
+  }
+  const worktree = args.indexOf("worktree");
+  if (worktree >= 0) return args[worktree + 1] === "merge";
+  if (args.includes("validate")) {
+    return args.some((arg, index) => {
+      const checks = arg === "--check" ? args[index + 1] : arg.startsWith("--check=") ? arg.slice(8) : void 0;
+      return checks?.split(",").includes("format");
+    });
+  }
+  return args[0] === "format";
+}
+function writeDirectory(target) {
+  const cwd = target.workingDirectory.path;
+  if (basename8(target.argv[0] ?? "") !== "repocli") return cwd;
+  const index = target.args.findIndex((arg) => arg === "--repo" || arg.startsWith("--repo="));
+  if (index < 0) return cwd;
+  const path = target.args[index] === "--repo" ? target.args[index + 1] : target.args[index].slice(7);
+  return path && isAbsolute4(path) ? path : cwd && path ? resolve13(cwd, path) : void 0;
+}
 var checkoutOwner = {
   name: "checkout-owner",
   failurePolicy: "fail_closed",
-  targetKind: "command",
-  applies: (target) => command(target).subcommand === "switch" || command(target).subcommand === "checkout" && !command(target).args.includes("--"),
-  check: (target, context) => {
-    if (!context.sessionId) return [];
-    const runDirectory = command(target).workingDirectory.path;
-    const repo = runDirectory ? findGitRoot(runDirectory) : void 0;
-    if (!repo) return [];
-    if (!acquireOwner(repo, context.identity)) return finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, commandLine(command(target)));
+  targetKind: "change",
+  applies: () => true,
+  check: (change, context) => {
+    const destinations = /* @__PURE__ */ new Map();
+    for (const target of change.targets) {
+      if (target.kind === "file_change") {
+        const fileContext = context.forTarget(target);
+        const repo = fileContext.gitRoot;
+        if (repo && !isIgnored(repo, fileContext.anchorPath)) destinations.set(repo, target.path);
+      } else if (writesCheckout(target)) {
+        const directory = writeDirectory(target);
+        if (!directory) return finding("checkout-owner", "Unknown write destination. Use an absolute cd, git -C or repocli --repo.", commandLine(target));
+        const repo = findGitRoot(directory);
+        if (repo) destinations.set(repo, commandLine(target));
+      }
+    }
+    const conflict = (repo, locator) => finding("checkout-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, locator);
+    if (destinations.size > 1) {
+      for (const [repo, locator] of destinations) {
+        if (foreignOwner(repo, context.sessionId, context.harness)) return conflict(repo, locator);
+      }
+    }
+    for (const [repo, locator] of destinations) {
+      if (!acquireOwner(repo, context.identity)) return conflict(repo, locator);
+    }
     return [];
   }
 };
@@ -14499,18 +14514,6 @@ var workspaceCwd = {
     if (!path || !workspaceRoot(path)) return [];
     const names = WorkspaceContext.load(path)?.subprojects.slice(0, 10).map((item) => item.name).join(", ");
     return finding("workspace-cwd", `You're at aggregate workspace '${resolve13(path)}', not a subproject. Enter a repository or pass --repo explicitly.${names ? ` Subprojects: ${names}` : ""}`, commandLine(command(target)));
-  }
-};
-var editOwner = {
-  name: "edit-owner",
-  failurePolicy: "fail_closed",
-  targetKind: "file_change",
-  applies: () => true,
-  check: (target, context) => {
-    if (!context.sessionId || !context.gitRoot) return [];
-    const repo = context.gitRoot;
-    if (isIgnored(repo, context.anchorPath || file(target).path)) return [];
-    return acquireOwner(repo, context.identity) ? [] : finding("edit-owner", `Checkout '${repositoryName(repo)}' is owned by another session. Start the task with the devloop branch command.`, file(target).path);
   }
 };
 var branchMerged = {
@@ -14584,7 +14587,7 @@ var layerDeps = {
     });
   }
 };
-var RULES = [protectBranch, checkoutOwner, worktreeAdd, addAll, workspaceCwd, pipInstall, editOwner, branchMerged, requirementsEdit, layerDeps];
+var RULES = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, branchMerged, requirementsEdit, layerDeps];
 
 // hooks/friction.ts
 function recordDeniedDecision(root, decision2, input) {
@@ -14606,7 +14609,9 @@ function recordDeniedDecision(root, decision2, input) {
 // hooks/core/policy.ts
 async function evaluateChange(change, identity) {
   const context = new PolicyContext(change.cwd, identity);
-  const result2 = await evaluate(change, context, RULES);
+  const checks = await evaluate(change, context, RULES);
+  const ownership2 = checks.action === "deny" ? void 0 : await evaluate(change, context, [checkoutOwner]);
+  const result2 = ownership2?.action === "deny" ? ownership2 : checks;
   if (result2.action === "deny" && context.gitRoot) {
     recordDeniedDecision(context.gitRoot, result2, {
       tool: change.tool,
@@ -14618,7 +14623,7 @@ async function evaluateChange(change, identity) {
 }
 
 // hooks/core/project.ts
-import { basename as basename9, isAbsolute as isAbsolute4, resolve as resolve14 } from "node:path";
+import { basename as basename9, isAbsolute as isAbsolute5, resolve as resolve14 } from "node:path";
 function splitShell(command2) {
   const parts = [];
   let current = "";
@@ -14674,12 +14679,21 @@ function splitShell(command2) {
   if (current.trim()) parts.push(current.trim());
   return parts;
 }
-function shellWords(command2) {
+function shellWords(command2, outputs) {
   const words = [];
   let current = "";
   let quote = "";
   let escaped = false;
-  for (const char of command2.trim()) {
+  let redirect = false;
+  function finishWord() {
+    if (!current) return;
+    if (redirect) outputs.push(current);
+    else words.push(current);
+    current = "";
+    redirect = false;
+  }
+  for (let i = 0; i < command2.length; i++) {
+    const char = command2[i];
     if (escaped) {
       current += char;
       escaped = false;
@@ -14698,16 +14712,20 @@ function shellWords(command2) {
       quote = char;
       continue;
     }
+    if (char === ">") {
+      if (/^\d+$/.test(current)) current = "";
+      finishWord();
+      if (command2[i + 1] === ">") i++;
+      redirect = command2[i + 1] !== "&";
+      continue;
+    }
     if (/\s/.test(char) || "(){}".includes(char)) {
-      if (current) {
-        words.push(current);
-        current = "";
-      }
+      finishWord();
       continue;
     }
     current += char;
   }
-  if (!quote && current) words.push(current);
+  if (!quote) finishWord();
   return quote ? [] : words;
 }
 function commandTarget(words, base) {
@@ -14723,7 +14741,7 @@ function commandTarget(words, base) {
     if (index >= 0 && argv[index + 1]) {
       const configuredPath = argv[index + 1];
       dashC = configuredPath;
-      const path = isAbsolute4(configuredPath) ? configuredPath : base.path ? resolve14(base.path, configuredPath) : void 0;
+      const path = isAbsolute5(configuredPath) ? configuredPath : base.path ? resolve14(base.path, configuredPath) : void 0;
       workingDirectory = { ...path ? { path } : {}, source: "git -C" };
       if (basename9(argv[0]) === "git") argv = [...argv.slice(0, index), ...argv.slice(index + 2)];
     }
@@ -14751,9 +14769,14 @@ function commandTargets(command2, base) {
       continue;
     }
     for (const nested of commandSubstitutions(trimmed)) targets.push(...commandTargets(nested, current));
-    const words = shellWords(part);
+    const outputs = [];
+    const words = shellWords(part, outputs);
+    for (const path of outputs) {
+      if (path.startsWith("/dev/")) continue;
+      targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve14(current.path, path) : path });
+    }
     if (words[0] === "cd" && words[1]) {
-      const path = isAbsolute4(words[1]) ? words[1] : current.path ? resolve14(current.path, words[1]) : void 0;
+      const path = isAbsolute5(words[1]) ? words[1] : current.path ? resolve14(current.path, words[1]) : void 0;
       current = { ...path ? { path } : {}, source: "command cd" };
       continue;
     }
@@ -14770,7 +14793,7 @@ function commandTargets(command2, base) {
     for (const target of patchFileChanges(match2[2])) {
       targets.push({
         ...target,
-        path: isAbsolute4(target.path) || !current.path ? target.path : resolve14(current.path, target.path)
+        path: isAbsolute5(target.path) || !current.path ? target.path : resolve14(current.path, target.path)
       });
     }
   }
@@ -14856,7 +14879,7 @@ function commandSubstitutions(source) {
 function patchFileChanges(value) {
   if (typeof value !== "string") return [];
   return value.split("\n").flatMap((line3) => {
-    for (const [prefix, mode] of [["*** Add File: ", "write"], ["*** Update File: ", "edit"], ["*** Delete File: ", "edit"]]) {
+    for (const [prefix, mode] of [["*** Add File: ", "write"], ["*** Move to: ", "write"], ["*** Update File: ", "edit"], ["*** Delete File: ", "edit"]]) {
       if (line3.startsWith(prefix)) return [{ kind: "file_change", path: line3.slice(prefix.length).trim(), mode }];
     }
     return [];
@@ -14864,7 +14887,7 @@ function patchFileChanges(value) {
 }
 
 // hooks/core/runtime.ts
-import { basename as basename10, dirname as dirname13, isAbsolute as isAbsolute5, resolve as resolve15 } from "node:path";
+import { basename as basename10, dirname as dirname13, isAbsolute as isAbsolute6, resolve as resolve15 } from "node:path";
 
 // domain/context/tool-calls.ts
 import { existsSync as existsSync11, mkdirSync as mkdirSync5, readFileSync as readFileSync7, renameSync as renameSync4, statSync as statSync4, utimesSync, writeFileSync as writeFileSync4 } from "node:fs";
@@ -14963,7 +14986,6 @@ function afterTool({ session, change }) {
     if (!repo) continue;
     const workspace = findContainingWorkspace(repo);
     if (workspace) recordActiveRepo(workspace, repo, session.sessionId);
-    if (target.subcommand !== "fetch") acquireOwner(repo, session, currentBranch(repo) ?? "");
   }
 }
 function afterFileChanged(path) {
@@ -14985,12 +15007,12 @@ function recordToolCall(call, status) {
   const anchors = [];
   for (const target of change.targets) {
     if (target.kind === "file_change") {
-      const path = isAbsolute5(target.path) ? target.path : resolve15(directory, target.path);
+      const path = isAbsolute6(target.path) ? target.path : resolve15(directory, target.path);
       anchors.push(dirname13(path));
     } else if (target.workingDirectory.path) anchors.push(target.workingDirectory.path);
   }
   for (const value of paths) {
-    const path = isAbsolute5(value) ? value : resolve15(directory, value);
+    const path = isAbsolute6(value) ? value : resolve15(directory, value);
     anchors.push(dirname13(path));
   }
   if (anchors.length === 0) anchors.push(directory);
@@ -15069,7 +15091,7 @@ function releaseSessionOwners(session, { locations = [], ending = false } = {}) 
 }
 
 // adapters/tools.ts
-import { isAbsolute as isAbsolute6, resolve as resolve16 } from "node:path";
+import { isAbsolute as isAbsolute7, resolve as resolve16 } from "node:path";
 var FILE_TOOLS = /* @__PURE__ */ new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "write", "edit", "str_replace_editor"]);
 function fileContents(input) {
   if (typeof input.content === "string") return { content: input.content };
@@ -15091,7 +15113,7 @@ function projectTool(input) {
   if (toolName === "Bash" || toolName === "bash" || toolName === "shell" || toolName === "exec_command") {
     const command2 = typeof toolInput.command === "string" ? toolInput.command : typeof toolInput.cmd === "string" ? toolInput.cmd : "";
     const configured = typeof toolInput.workdir === "string" && toolInput.workdir.trim() ? toolInput.workdir : void 0;
-    const path = configured ? isAbsolute6(configured) ? configured : resolve16(cwd, configured) : input.harness === "codex" && toolName === "Bash" ? void 0 : cwd;
+    const path = configured ? isAbsolute7(configured) ? configured : resolve16(cwd, configured) : input.harness === "codex" && toolName === "Bash" ? void 0 : cwd;
     return { targets: commandTargets(command2, { ...path ? { path } : {}, source: configured ? "tool workdir" : "hook cwd" }), cwd, tool: toolName, command: command2 };
   }
   if (toolName === "apply_patch" || input.harness === "opencode" && toolName === "patch") {
@@ -15186,12 +15208,12 @@ async function runProcessHook(payload, adapter) {
 }
 
 // adapters/antigravity/index.ts
-import { isAbsolute as isAbsolute7 } from "node:path";
+import { isAbsolute as isAbsolute8 } from "node:path";
 function object8(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 function absolutePath(value) {
-  return typeof value === "string" && isAbsolute7(value);
+  return typeof value === "string" && isAbsolute8(value);
 }
 async function runAntigravityHook(input) {
   const event = input.hookEventName;

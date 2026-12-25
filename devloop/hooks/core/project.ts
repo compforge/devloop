@@ -21,18 +21,34 @@ function splitShell(command: string): readonly string[] {
   return parts;
 }
 
-function shellWords(command: string): readonly string[] {
+function shellWords(command: string, outputs: string[]): readonly string[] {
   const words: string[] = [];
   let current = ""; let quote = ""; let escaped = false;
-  for (const char of command.trim()) {
+  let redirect = false;
+  function finishWord(): void {
+    if (!current) return;
+    if (redirect) outputs.push(current);
+    else words.push(current);
+    current = "";
+    redirect = false;
+  }
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!;
     if (escaped) { current += char; escaped = false; continue; }
     if (char === "\\" && quote !== "'") { escaped = true; continue; }
     if (quote) { if (char === quote) quote = ""; else current += char; continue; }
     if (char === "'" || char === '"') { quote = char; continue; }
-    if (/\s/.test(char) || "(){}".includes(char)) { if (current) { words.push(current); current = ""; } continue; }
+    if (char === ">") {
+      if (/^\d+$/.test(current)) current = "";
+      finishWord();
+      if (command[i + 1] === ">") i++;
+      redirect = command[i + 1] !== "&";
+      continue;
+    }
+    if (/\s/.test(char) || "(){}".includes(char)) { finishWord(); continue; }
     current += char;
   }
-  if (!quote && current) words.push(current);
+  if (!quote) finishWord();
   return quote ? [] : words;
 }
 
@@ -77,7 +93,12 @@ export function commandTargets(command: string, base: WorkingDirectory): readonl
       continue;
     }
     for (const nested of commandSubstitutions(trimmed)) targets.push(...commandTargets(nested, current));
-    const words = shellWords(part);
+    const outputs: string[] = [];
+    const words = shellWords(part, outputs);
+    for (const path of outputs) {
+      if (path.startsWith("/dev/")) continue;
+      targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve(current.path, path) : path });
+    }
     if (words[0] === "cd" && words[1]) {
       const path = isAbsolute(words[1]) ? words[1] : current.path ? resolve(current.path, words[1]) : undefined;
       current = { ...(path ? { path } : {}), source: "command cd" };
@@ -157,7 +178,7 @@ function commandSubstitutions(source: string): readonly string[] {
 export function patchFileChanges(value: unknown): readonly FileChangeTarget[] {
   if (typeof value !== "string") return [];
   return value.split("\n").flatMap((line): FileChangeTarget[] => {
-    for (const [prefix, mode] of [["*** Add File: ", "write"], ["*** Update File: ", "edit"], ["*** Delete File: ", "edit"]] as const) {
+    for (const [prefix, mode] of [["*** Add File: ", "write"], ["*** Move to: ", "write"], ["*** Update File: ", "edit"], ["*** Delete File: ", "edit"]] as const) {
       if (line.startsWith(prefix)) return [{ kind: "file_change", path: line.slice(prefix.length).trim(), mode }];
     }
     return [];

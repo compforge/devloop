@@ -13,7 +13,7 @@ export interface OwnerRecord {
     readonly session_id: string;
     readonly pid: number;
     readonly branch: string;
-    readonly acquired_at?: number;
+    readonly acquired_at: number;
 }
 export declare function foreignOwner(repo: string, sessionId: string, harness: string, at?: number): OwnerRecord | undefined;
 export declare function readOwner(repo: string): OwnerRecord | undefined;

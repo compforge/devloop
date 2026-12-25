@@ -38,17 +38,12 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
         base = base or f"origin/{git_policy.local_default_target(repo_dir)}"
         remote = ["--remote", "origin"] if base.startswith("origin/") else []
         identity = session.current_identity()
-        writer = []
         root = primary(repo_dir)
         destination = Path(root) / ".worktrees" / tag
         if not destination.exists():
             exclude_managed_path(root, destination)
-        if identity.session_id:
-            writer = ["--owner", session.writer_id(identity.harness, identity.session_id), "--pid", str(session.writer_pid(identity.harness))]
-            if destination.is_dir() and session.foreign_owner(destination, identity.session_id, harness=identity.harness):
-                return None, f"worktree already has a writer: {destination}"
         envelope = _repocli(repo_dir, ("worktree", "ensure"), [
-            tag, "--branch", branch, "--base", base.removeprefix("origin/"), *remote, *writer,
+            tag, "--branch", branch, "--base", base.removeprefix("origin/"), *remote,
         ], timeout=720)
         if envelope["outcome"] not in {"succeeded", "partial"}:
             error = envelope.get("error")
@@ -57,12 +52,14 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
         data = envelope.get("data")
         if not isinstance(data, dict) or data.get("name") != tag:
             raise ValueError("mismatching worktree name")
-        if writer and data.get("writerClaimed") is not True:
-            return None, "checkout writer claim was not confirmed"
         checkout = data.get("checkout")
         if not isinstance(checkout, str) or not Path(checkout).is_absolute():
             raise ValueError("invalid checkout path")
         data = worktree_result(envelope, Path(checkout), branch)
+        if Path(checkout) != destination.resolve():
+            raise ValueError(f"unexpected checkout: {checkout}")
+        if not session.acquire(checkout, identity.session_id, branch, harness=identity.harness):
+            return None, f"worktree already has a writer: {checkout}"
         diagnostics = data["diagnostics"]
         warnings = [d["message"] for d in diagnostics]
         checkout = data["checkout"]
@@ -77,8 +74,6 @@ def create_or_reuse(repo_dir: str, tag: str, *, branch: str | None = None, base:
     except (OSError, ValueError, KeyError, TypeError, AttributeError,
             subprocess.SubprocessError) as error:
         return None, f"worktree ensure unavailable: {error}"
-
-
 
 
 def primary(repo_dir: str) -> str:

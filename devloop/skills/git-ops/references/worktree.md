@@ -17,12 +17,12 @@ base, run the managed helper:
 <PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/checkout.py <repo> --worktree <tag>
 ```
 
-The helper calls `repocli worktree ensure --owner <id>` for an identified session. The tag is a single directory name,
+The helper calls `repocli worktree ensure` and claims the confirmed checkout in devloop. The tag is a single directory name,
 independent of the Git branch. RepoKit resolves the primary checkout and places the worktree
 at `<primary-checkout>/.worktrees/<name>`, including when the repository is selected through
 a symlink or linked checkout. Use `data.checkout` as the working directory.
 
-Require a succeeded or partial envelope, `data.confirmed=true`, `data.writerClaimed=true` for the requesting session, matching name/branch and an
+Require a succeeded or partial envelope, `data.confirmed=true`, matching name/branch and an
 absolute `data.checkout`. `created` refreshes the remote base before creation; `resumed`
 checks out an existing branch; `reused` verifies the registered checkout. Existing work is
 preserved. An unknown result requires observation before retry.
@@ -40,15 +40,14 @@ target stays there.
 
 ## Hand off a checkout
 
-Check `repocli worktree writer status --repo <checkout> --json`. Before a
-handoff, freeze edits, finish pending writes and record the exact selection,
-tree and checks. The current writer releases its own claim and the next writer
-claims the checkout with its own session identity. Devloop uses
-`<harness>:<session_id>`. Confirm each result before proceeding.
+Before a handoff, finish pending writes and record the exact selection, tree and checks.
+Use the exact checkout root. Run release in the outgoing session and claim in
+the incoming one. The helper derives identity from the invoking harness.
 
 ```bash
-repocli worktree writer release --repo <checkout> --owner <outgoing-owner> --json
-repocli worktree writer claim --repo <checkout> --owner <incoming-owner> --json
+<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/owner.py status --repo <checkout>
+<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/owner.py release --repo <checkout>
+<PLUGIN_ROOT>/scripts/python <PLUGIN_ROOT>/scripts/owner.py claim --repo <checkout>
 ```
 
 Never borrow another session's claim or displace a busy writer. Recheck the
@@ -89,13 +88,12 @@ when it contains a contribution. Keep both sides stable during each operation.
 
    ```bash
    repocli worktree merge api --repo <target> --mode files --file src/api.go --file src/new.go --tree <source-tree> --dry-run --json
-   repocli worktree merge api --repo <target> --mode files --file src/api.go --file src/new.go --tree <source-tree> --owner <target-owner> --json
+   repocli worktree merge api --repo <target> --mode files --file src/api.go --file src/new.go --tree <source-tree> --json
    ```
 
    Require preview status `ready`. Check `data.source.tree`, `data.paths` and
    the proposed `data.tree`. The pin protects the source selection only.
-   Recheck the target before applying. Use your own target claim and omit
-   `--owner` for an unclaimed target. Confirm `applied` and `data.applied=true`.
+   Recheck the target before applying. Confirm that devloop holds the target for your session. Confirm `applied` and `data.applied=true`.
    Only target working files change. Both HEADs, real indexes and source
    files stay intact.
 

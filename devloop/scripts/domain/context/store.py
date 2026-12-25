@@ -9,9 +9,7 @@ Everything above (views / seams / ledger writers) calls these; nothing else touc
   branch domain    → main .devloop/branches/<branch>/ (branch_segment): state that describes
                      one BRANCH (topology / review). git forbids checking the
                      same branch out in two worktrees, so per-file single-writer holds free.
-  working-tree domain → each worktree's own .devloop (worktree_state_dir): the owner lock —
-                     it protects THIS working tree's mutable surface; centralizing it would
-                     wrongly serialize parallel worktrees.
+  working-tree domain → each worktree's own .devloop (worktree_state_dir): the one-shot commit input.
 
 Two persistence disciplines, one primitive each:
   segment (`save_segment`) — single-writer whole-file overwrite, atomic (tmp + os.replace);
@@ -55,7 +53,7 @@ def state_dir(root: str | Path) -> Path:
 
 def worktree_state_dir(root: str | Path) -> Path:
     """Working-tree-domain state dir: THIS working tree's own `.devloop` (no resolution).
-    For state scoped to one working tree — the owner lock and one-shot commit input."""
+    For state scoped to one working tree — the one-shot commit input."""
     return Path(root) / STATE_DIRNAME
 
 

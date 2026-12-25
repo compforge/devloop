@@ -298,8 +298,10 @@ try {
         row.session_id === sessionIDs[1],
     ),
   );
-  const writer = JSON.parse(execFileSync("repocli", ["worktree", "writer", "status", "--repo", repo, "--json"], { encoding: "utf8" }));
-  assert.equal(writer.data.action, "free");
+  const status = execFileSync(join(plugin, "scripts/python"), [
+    join(plugin, "scripts/owner.py"), "status", "--repo", repo,
+  ], { encoding: "utf8" });
+  assert.equal(JSON.parse(status).owner, null);
   const summary = {
     skills: 7,
     modelContexts: rows.filter((row) => row.kind === "context").length,

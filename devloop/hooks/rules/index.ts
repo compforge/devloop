@@ -1,7 +1,6 @@
 import { isProtectedBranch } from "../../lib/git-state.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
-import { evaluateGate } from "../../domain/context/gate.js";
 import { acquireOwner, foreignOwner, repositoryName } from "../../domain/context/session.js";
 import { pullRequestLabel } from "../../domain/forge.js";
 import { enclosingComponent, findGitRoot } from "../../domain/repo-layout.js";
@@ -192,8 +191,10 @@ const workspaceCwd: Rule = {
 const branchMerged: Rule = {
   name: "branch-merged", failurePolicy: "fail_closed", targetKind: "file_change", applies: () => true,
   check: async (target, context) => {
-    if (!context.gitRoot) return [];
-    const gate = await evaluateGate(context.gitRoot); const pr = gate.activePullRequest;
+    const repo = context.gitRoot;
+    if (!repo) return [];
+    const gate = await context.gate(repo);
+    const pr = gate.activePullRequest;
     return gate.inactive
       ? finding("branch-merged", `Branch '${gate.branch ?? "?"}' is inactive (${pr ? `${pullRequestLabel(gate.provider, pr.number)} ${pr.state}` : "PR/MR finished"}). Cut a new branch from origin/${gate.target} before editing.`, file(target).path) : [];
   },

@@ -2,6 +2,64 @@ import { describe, expect, it } from "vitest";
 import { projectTool } from "../adapters/tools.js";
 
 describe("projectTool", () => {
+  function shell(command: string) {
+    return projectTool({ harness: "codex", toolName: "Bash", cwd: "/workspace", toolInput: { command } }).targets;
+  }
+
+  // @case Script text must not create checkout writes or trigger branch checks.
+  it.each([
+    ["node - <<'JS'", "rows.map(x => x.name).filter(x => x.length >= 1)", "JS"],
+    ['python3 - <<"PY"', "if n > 0: print(n)", "PY"],
+    ["cat <<\\END", "$(git push)\ncd other\napply_patch <<PATCH\n*** Add File: fake\nPATCH", "END"],
+  ])("keeps the literal input of %s out of shell policy", (header, body, end) => {
+    expect(shell([header, body, end, "git status"].join("\n"))).toMatchObject([
+      { kind: "command", argv: header.split(" ").slice(0, -1) },
+      { kind: "command", subcommand: "status" },
+    ]);
+  });
+
+  it("preserves redirects, unquoted substitutions and the commands after multiple heredocs", () => {
+    const command = [
+      "cat <<A <<-'B' > config.yaml | cat", "a > b '$(git status)' $((n > 0))", "A",
+      "\t$(git push)", "\tB", "echo done >> log",
+    ].join("\n");
+    const targets = shell(command);
+    expect(targets.filter(t => t.kind === "file_change").map(t => t.path)).toEqual(["config.yaml", "log"]);
+    expect(targets.filter(t => t.kind === "command").map(t => t.argv[0])).toEqual(["git", "cat", "cat", "echo"]);
+  });
+
+  it("projects patch and shell input at the directory of each command", () => {
+    const command = [
+      "cd /a && apply_patch <<-'PATCH'", "\t*** Begin Patch", "\t*** Update File: one.ts",
+      "\t+items.map(x => x.id)", "\t*** Add File: two.ts", "\t*** End Patch", "\tPATCH",
+      "cd /b && bash -s <<'SH'", "git add .", "echo value > out", "SH", "cd /c",
+    ].join("\n");
+    const targets = shell(command);
+    expect(targets.filter(t => t.kind === "file_change").map(t => t.path)).toEqual(["/a/one.ts", "/a/two.ts", "/b/out"]);
+    expect(targets).toContainEqual(expect.objectContaining({ subcommand: "add" }));
+  });
+
+  it("keeps nested heredoc delimiters and parentheses local to the substitution", () => {
+    const command = ["echo $(node - <<'JS'", "// )", "rows.map(x => x.id)", "JS", ") > result"].join("\n");
+    expect(shell(command)).toMatchObject([
+      { kind: "command", argv: ["node", "-"] },
+      { kind: "file_change", path: "result" },
+      { kind: "command", argv: ["echo", "$"] },
+    ]);
+  });
+
+  it("projects expansions once before passing a script to a shell", () => {
+    const targets = shell("env sh <<END\necho $(git status) `git diff`\nEND");
+    expect(targets.filter(t => t.kind === "command" && t.subcommand)).toMatchObject([
+      { subcommand: "status" }, { subcommand: "diff" },
+    ]);
+  });
+
+  it("distinguishes heredocs from comments, quoted text, here strings and arithmetic", () => {
+    expect(shell("echo '<<END' # <<END\ncat <<<data\necho $((1 << 2))\ngit push").at(-1))
+      .toMatchObject({ subcommand: "push" });
+  });
+
   it("projects commands with scoped cd and git -C", () => {
     const change = projectTool({
       harness: "claude", toolName: "Bash", cwd: "/workspace",

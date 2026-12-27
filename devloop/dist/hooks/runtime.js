@@ -14250,45 +14250,6 @@ async function evaluate(change, context, rules) {
 
 // hooks/core/context.ts
 import { dirname as dirname11, isAbsolute as isAbsolute3, resolve as resolve12 } from "node:path";
-var PolicyContext = class _PolicyContext {
-  constructor(cwd, identity, anchorPath = "", inspections = /* @__PURE__ */ new Map()) {
-    this.inspections = inspections;
-    this.cwd = cwd;
-    this.identity = identity;
-    this.anchorPath = anchorPath ? isAbsolute3(anchorPath) ? anchorPath : resolve12(cwd, anchorPath) : "";
-    this.anchorDirectory = this.anchorPath ? dirname11(this.anchorPath) : cwd;
-  }
-  inspections;
-  cwd;
-  identity;
-  anchorPath;
-  anchorDirectory;
-  forTarget(target) {
-    if (target.kind === "file_change") return new _PolicyContext(this.cwd, this.identity, target.path, this.inspections);
-    return target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.inspections) : this;
-  }
-  catalog(repo) {
-    const key = resolve12(repo);
-    if (!this.inspections.has(key)) this.inspections.set(key, inspectCatalog(key));
-    return this.inspections.get(key);
-  }
-  get sessionId() {
-    return this.identity.sessionId;
-  }
-  get harness() {
-    return this.identity.harness;
-  }
-  get gitRoot() {
-    return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : void 0;
-  }
-  get architecture() {
-    return architectureConfig(this.gitRoot);
-  }
-};
-
-// hooks/rules/index.ts
-import { existsSync as existsSync10, readFileSync as readFileSync6 } from "node:fs";
-import { basename as basename8, dirname as dirname12, extname, isAbsolute as isAbsolute4, join as join19, resolve as resolve13 } from "node:path";
 
 // domain/context/gate.ts
 async function evaluateGate(repo) {
@@ -14314,7 +14275,64 @@ async function evaluateGate(repo) {
   }
 }
 
+// hooks/core/context.ts
+var PolicyContext = class _PolicyContext {
+  constructor(cwd, identity, anchorPath = "", cache = {
+    inspections: /* @__PURE__ */ new Map(),
+    gates: /* @__PURE__ */ new Map()
+  }) {
+    this.cache = cache;
+    this.cwd = cwd;
+    this.identity = identity;
+    this.anchorPath = anchorPath ? isAbsolute3(anchorPath) ? anchorPath : resolve12(cwd, anchorPath) : "";
+    this.anchorDirectory = this.anchorPath ? dirname11(this.anchorPath) : cwd;
+  }
+  cache;
+  cwd;
+  identity;
+  anchorPath;
+  anchorDirectory;
+  forTarget(target) {
+    if (target.kind === "file_change") return new _PolicyContext(this.cwd, this.identity, target.path, this.cache);
+    return target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
+  }
+  catalog(repo) {
+    const key = resolve12(repo);
+    const { inspections } = this.cache;
+    if (!inspections.has(key)) inspections.set(key, inspectCatalog(key));
+    return inspections.get(key);
+  }
+  // +spec=Share one live branch decision, including failures, per checkout and tool invocation.
+  // +link=component://devloop/docs/harness-adapters.md
+  gate(repo) {
+    const key = resolve12(repo);
+    const { gates } = this.cache;
+    if (!gates.has(key)) {
+      const gate = evaluateGate(key).catch((error) => {
+        console.warn("devloop branch gate failed", this.harness, this.sessionId, key, error instanceof Error ? error.name : "unknown");
+        throw error;
+      });
+      gates.set(key, gate);
+    }
+    return gates.get(key);
+  }
+  get sessionId() {
+    return this.identity.sessionId;
+  }
+  get harness() {
+    return this.identity.harness;
+  }
+  get gitRoot() {
+    return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : void 0;
+  }
+  get architecture() {
+    return architectureConfig(this.gitRoot);
+  }
+};
+
 // hooks/rules/index.ts
+import { existsSync as existsSync10, readFileSync as readFileSync6 } from "node:fs";
+import { basename as basename8, dirname as dirname12, extname, isAbsolute as isAbsolute4, join as join19, resolve as resolve13 } from "node:path";
 function command(target) {
   return target;
 }
@@ -14522,8 +14540,9 @@ var branchMerged = {
   targetKind: "file_change",
   applies: () => true,
   check: async (target, context) => {
-    if (!context.gitRoot) return [];
-    const gate = await evaluateGate(context.gitRoot);
+    const repo = context.gitRoot;
+    if (!repo) return [];
+    const gate = await context.gate(repo);
     const pr = gate.activePullRequest;
     return gate.inactive ? finding("branch-merged", `Branch '${gate.branch ?? "?"}' is inactive (${pr ? `${pullRequestLabel(gate.provider, pr.number)} ${pr.state}` : "PR/MR finished"}). Cut a new branch from origin/${gate.target} before editing.`, file(target).path) : [];
   }
@@ -14624,12 +14643,62 @@ async function evaluateChange(change, identity) {
 
 // hooks/core/project.ts
 import { basename as basename9, isAbsolute as isAbsolute5, resolve as resolve14 } from "node:path";
+function hereDocument(command2, index) {
+  if (!command2.startsWith("<<", index) || command2[index - 1] === "<" || command2[index + 2] === "<") return;
+  const stripTabs = command2[index + 2] === "-";
+  let end = index + (stripTabs ? 3 : 2);
+  while (command2[end] === " " || command2[end] === "	") end++;
+  const start = end;
+  let delimiter = "";
+  let quote = "";
+  for (; end < command2.length; end++) {
+    const char = command2[end];
+    if (!quote && /[\s<>|;&()]/.test(char)) break;
+    if (char === quote) {
+      quote = "";
+    } else if (!quote && (char === "'" || char === '"')) {
+      quote = char;
+    } else if (char === "\\" && quote !== "'" && end + 1 < command2.length) {
+      const next = command2[++end];
+      if (quote && !'$"`\\'.includes(next)) delimiter += "\\";
+      delimiter += next;
+    } else {
+      delimiter += char;
+    }
+  }
+  if (end === start || quote) return;
+  const quoted = end - start !== delimiter.length;
+  return { document: { delimiter, stripTabs, quoted, body: "" }, end };
+}
+function readBodies(command2, start, documents) {
+  for (const document of documents) {
+    const lines = [];
+    while (start < command2.length) {
+      const newline = command2.indexOf("\n", start);
+      const end = newline < 0 ? command2.length : newline;
+      const line3 = command2.slice(start, end);
+      const text5 = document.stripTabs ? line3.replace(/^\t+/, "") : line3;
+      start = end + 1;
+      if (text5 === document.delimiter) break;
+      lines.push(text5);
+    }
+    document.body = lines.join("\n");
+  }
+  return start;
+}
 function splitShell(command2) {
   const parts = [];
+  const pending = [];
+  let documents = [];
   let current = "";
   let quote = "";
   let escaped = false;
-  let depth = 0;
+  function finishPart() {
+    const text5 = current.trim();
+    if (text5 || documents.length) parts.push({ text: text5, documents });
+    current = "";
+    documents = [];
+  }
   for (let index = 0; index < command2.length; index += 1) {
     const char = command2[index];
     if (escaped) {
@@ -14653,30 +14722,48 @@ function splitShell(command2) {
       continue;
     }
     if (char === "(") {
-      depth += 1;
-      current += char;
-      continue;
-    }
-    if (char === ")") {
-      depth = Math.max(0, depth - 1);
-      current += char;
+      const end = matchingParen(command2, index);
+      if (end < 0) {
+        current += command2.slice(index);
+        break;
+      }
+      current += command2.slice(index, end + 1);
+      index = end;
       continue;
     }
     const pair = command2.slice(index, index + 2);
-    if (depth === 0 && (pair === "&&" || pair === "||")) {
-      if (current.trim()) parts.push(current.trim());
-      current = "";
-      index += 1;
+    if (char === "#" && (!current || /\s$/.test(current))) {
+      const newline = command2.indexOf("\n", index);
+      if (newline < 0) break;
+      index = newline - 1;
       continue;
     }
-    if (depth === 0 && (char === ";" || char === "\n" || char === "|")) {
-      if (current.trim()) parts.push(current.trim());
-      current = "";
+    if (pair === "<<") {
+      const header = hereDocument(command2, index);
+      if (header) {
+        documents.push(header.document);
+        pending.push(header.document);
+        current += " ";
+        index = header.end - 1;
+        continue;
+      }
+    }
+    if (pair === "&&" || pair === "||") {
+      finishPart();
+      index++;
+      continue;
+    }
+    if (char === ";" || char === "\n" || char === "|") {
+      finishPart();
+      if (char === "\n" && pending.length) {
+        index = readBodies(command2, index + 1, pending) - 1;
+        pending.length = 0;
+      }
       continue;
     }
     current += char;
   }
-  if (current.trim()) parts.push(current.trim());
+  finishPart();
   return parts;
 }
 function shellWords(command2, outputs) {
@@ -14762,15 +14849,16 @@ function commandTarget(words, base) {
 function commandTargets(command2, base) {
   const targets = [];
   let current = base;
-  for (const part of splitShell(command2)) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith("(") && matchingParen(trimmed, 0) === trimmed.length - 1) {
-      targets.push(...commandTargets(trimmed.slice(1, -1), current));
+  for (const { text: text5, documents } of splitShell(command2)) {
+    if (text5.startsWith("(") && matchingParen(text5, 0) === text5.length - 1) {
+      targets.push(...commandTargets(text5.slice(1, -1), current));
       continue;
     }
-    for (const nested of commandSubstitutions(trimmed)) targets.push(...commandTargets(nested, current));
+    const projectNested = (nested) => targets.push(...commandTargets(nested, current));
+    const commandLine2 = projectSubstitutions(text5, "command", projectNested);
+    const inputs = documents.map((doc) => doc.quoted ? doc.body : projectSubstitutions(doc.body, "heredoc", projectNested));
     const outputs = [];
-    const words = shellWords(part, outputs);
+    const words = shellWords(commandLine2, outputs);
     for (const path of outputs) {
       if (path.startsWith("/dev/")) continue;
       targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve14(current.path, path) : path });
@@ -14780,44 +14868,45 @@ function commandTargets(command2, base) {
       current = { ...path ? { path } : {}, source: "command cd" };
       continue;
     }
-    const wrapped = wrappedCommand(words);
-    if (wrapped) {
-      targets.push(...commandTargets(wrapped, current));
-      continue;
+    const target = commandTarget(unwrapLauncher(words), current);
+    if (!target) continue;
+    const executable = basename9(target.argv[0]);
+    const input = inputs.at(-1);
+    if (["bash", "sh", "zsh"].includes(executable)) {
+      const option = target.args.findIndex((arg) => /^-[^-]*c/.test(arg));
+      const script = option >= 0 ? target.args[option + 1] : void 0;
+      if (script) {
+        targets.push(...commandTargets(script, current));
+        continue;
+      }
+      if (input && (target.args.every((arg) => arg.startsWith("-")) || target.args.includes("-s"))) {
+        targets.push(...commandTargets(input, current));
+      }
+    } else if (executable === "apply_patch" && input) {
+      for (const file2 of patchFileChanges(input)) {
+        targets.push({ ...file2, path: current.path ? resolve14(current.path, file2.path) : file2.path });
+      }
     }
-    const target = commandTarget(words, current);
-    if (target) targets.push(target);
-  }
-  const heredoc = /(?:^|(?:&&|\|\||;)\s*)(?:\S*\/)?apply_patch\s+<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*\n([\s\S]*?)\n\s*\1\s*(?=\n|$)/gm;
-  for (const match2 of command2.matchAll(heredoc)) {
-    for (const target of patchFileChanges(match2[2])) {
-      targets.push({
-        ...target,
-        path: isAbsolute5(target.path) || !current.path ? target.path : resolve14(current.path, target.path)
-      });
-    }
+    targets.push(target);
   }
   return targets;
 }
-function wrappedCommand(words) {
+function unwrapLauncher(words) {
   const executable = basename9(words[0] ?? "");
-  if (["bash", "sh", "zsh"].includes(executable)) {
-    const commandIndex = words.findIndex((word, index) => index > 0 && /^-[^-]*c/.test(word));
-    return commandIndex >= 0 ? words[commandIndex + 1] : void 0;
-  }
   if (executable === "env") {
     let index = 1;
     while (index < words.length && (words[index].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index]))) index += 1;
-    return index < words.length ? words.slice(index).join(" ") : void 0;
+    if (index < words.length) return unwrapLauncher(words.slice(index));
   }
   if (["command", "builtin", "exec"].includes(executable)) {
     let index = 1;
     while (index < words.length && words[index].startsWith("-")) index += 1;
-    return index < words.length ? words.slice(index).join(" ") : void 0;
+    if (index < words.length) return unwrapLauncher(words.slice(index));
   }
-  return void 0;
+  return words;
 }
 function matchingParen(source, start) {
+  const pending = [];
   let quote = "";
   let escaped = false;
   let depth = 0;
@@ -14839,13 +14928,25 @@ function matchingParen(source, start) {
       quote = char;
       continue;
     }
+    if (char === "<") {
+      const header = hereDocument(source, index);
+      if (header) {
+        pending.push(header.document);
+        index = header.end - 1;
+      }
+    }
+    if (char === "\n" && pending.length) {
+      index = readBodies(source, index + 1, pending) - 1;
+      pending.length = 0;
+    }
     if (char === "(") depth += 1;
     else if (char === ")" && --depth === 0) return index;
   }
   return -1;
 }
-function commandSubstitutions(source) {
-  const values = [];
+function projectSubstitutions(source, mode, project) {
+  let result2 = "";
+  let start = 0;
   let quote = "";
   let escaped = false;
   for (let index = 0; index < source.length - 1; index += 1) {
@@ -14862,19 +14963,27 @@ function commandSubstitutions(source) {
       if (char === quote) quote = "";
       continue;
     }
-    if (char === "'" || char === '"') {
+    if (mode === "command" && (char === "'" || char === '"')) {
       quote = char;
       continue;
     }
-    if (char === "$" && source[index + 1] === "(") {
-      const end = matchingParen(source, index + 1);
-      if (end > index) {
-        values.push(source.slice(index + 2, end));
-        index = end;
-      }
+    const backtick = mode === "heredoc" && char === "`";
+    if (!backtick && !(char === "$" && source[index + 1] === "(")) continue;
+    const end = backtick ? source.indexOf("`", index + 1) : matchingParen(source, index + 1);
+    if (end < 0) continue;
+    const nested = source.slice(index + (backtick ? 1 : 2), end);
+    if (!backtick && nested.startsWith("(") && nested.endsWith(")")) {
+      projectSubstitutions(nested, mode, project);
+    } else {
+      project(nested);
     }
+    if (mode === "heredoc" || nested.includes("<<")) {
+      result2 += source.slice(start, index) + "$";
+      start = end + 1;
+    }
+    index = end;
   }
-  return values;
+  return result2 + source.slice(start);
 }
 function patchFileChanges(value) {
   if (typeof value !== "string") return [];

@@ -1,15 +1,19 @@
 import { dirname, isAbsolute, resolve } from "node:path";
 import { architectureConfig } from "../../lib/config.js";
 import { findGitRoot, inspectCatalog } from "../../domain/repo-layout.js";
+import { evaluateGate } from "../../domain/context/gate.js";
 /** Read-only facts exposed to policy rules. */
 export class PolicyContext {
-    inspections;
+    cache;
     cwd;
     identity;
     anchorPath;
     anchorDirectory;
-    constructor(cwd, identity, anchorPath = "", inspections = new Map()) {
-        this.inspections = inspections;
+    constructor(cwd, identity, anchorPath = "", cache = {
+        inspections: new Map(),
+        gates: new Map(),
+    }) {
+        this.cache = cache;
         this.cwd = cwd;
         this.identity = identity;
         this.anchorPath = anchorPath ? (isAbsolute(anchorPath) ? anchorPath : resolve(cwd, anchorPath)) : "";
@@ -17,15 +21,31 @@ export class PolicyContext {
     }
     forTarget(target) {
         if (target.kind === "file_change")
-            return new PolicyContext(this.cwd, this.identity, target.path, this.inspections);
-        return target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.inspections) : this;
+            return new PolicyContext(this.cwd, this.identity, target.path, this.cache);
+        return target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
     }
     catalog(repo) {
         const key = resolve(repo);
         // Store before awaiting: sibling targets share in-flight work and the same failure.
-        if (!this.inspections.has(key))
-            this.inspections.set(key, inspectCatalog(key));
-        return this.inspections.get(key);
+        const { inspections } = this.cache;
+        if (!inspections.has(key))
+            inspections.set(key, inspectCatalog(key));
+        return inspections.get(key);
+    }
+    // +spec=Share one live branch decision, including failures, per checkout and tool invocation.
+    // +link=component://devloop/docs/harness-adapters.md
+    gate(repo) {
+        const key = resolve(repo);
+        const { gates } = this.cache;
+        if (!gates.has(key)) {
+            const gate = evaluateGate(key).catch((error) => {
+                // Forge errors may include request data. Log only the category once per checkout.
+                console.warn("devloop branch gate failed", this.harness, this.sessionId, key, error instanceof Error ? error.name : "unknown");
+                throw error;
+            });
+            gates.set(key, gate);
+        }
+        return gates.get(key);
     }
     get sessionId() { return this.identity.sessionId; }
     get harness() { return this.identity.harness; }

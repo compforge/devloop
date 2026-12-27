@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { PullRequestContext, type PullRequestSnapshot } from "@compforge/repokit";
 import { prContextForRepo } from "../lib/forge.js";
 import { evaluateGate } from "../domain/context/gate.js";
+import { evaluateTool } from "../adapters/tools.js";
 
 vi.mock("../lib/forge.js", () => ({ prContextForRepo: vi.fn() }));
 const roots: string[] = [];
@@ -23,6 +24,23 @@ function fixture() {
   return { root, reader, rows, git };
 }
 describe("PR decision queries", () => {
+  // @case A failing gate is shared across files, isolated by checkout, and retried on the next invocation.
+  it("checks each worktree once per patch and fails closed for every affected path", async () => {
+    const { root, git } = fixture();
+    git("worktree", "add", "-q", "-b", "other", "second");
+    const lookup = vi.mocked(prContextForRepo).mockRejectedValue(new Error("offline"));
+    const paths = ["one.ts", "two.ts", "second/one.ts"];
+    const patch = paths.map(path => "*** Update File: " + path).join("\n");
+    const run = () => evaluateTool({ harness: "codex", toolName: "apply_patch", cwd: root, toolInput: { patch } });
+    const result = await run();
+    expect(result.action).toBe("deny");
+    expect(result.findings.filter(f => f.rule === "branch-merged")).toHaveLength(3);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup.mock.calls[1]![0]).toEqual(join(lookup.mock.calls[0]![0], "second"));
+    await run();
+    expect(lookup).toHaveBeenCalledTimes(4);
+  });
+
   it("consumes native observations without a devloop PR snapshot", async () => {
     const f = fixture(); expect((await evaluateGate(f.root)).inactive).toBe(true);
   });

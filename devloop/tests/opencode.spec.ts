@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@opencode/plugin/promise/plugin";
@@ -196,11 +196,12 @@ describe("OpenCode V2 adapter", () => {
   });
 
 
-  it("preserves the core denial when a target directory does not exist", async () => {
-    const input = { path: "missing/nested/a.ts", content: "test" };
+  it("preserves the core denial when a dangling link prevents checkout discovery", async () => {
+    symlinkSync(join(root, "missing"), join(root, "link"));
+    const input = { path: "link/nested/a.ts", content: "test" };
     const decision = await evaluateTool({ harness: "opencode", toolName: "write", toolInput: { ...input, session_id: "ses_a" }, cwd: root });
     expect(decision.action).toBe("deny");
-    await expect(invoke("tool.execute.before", toolEvent("write", input))).rejects.toThrow(/fail-closed/i);
+    await expect(invoke("tool.execute.before", toolEvent("write", input))).rejects.toThrow(/ENOENT/);
   });
 
   it.each(["initializeBoard", "appendToolCall"] as const)("preserves admission when %s fails", async (operation) => {

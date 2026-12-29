@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { inspectRepository, InspectionError } from "../lib/repokit.js";
 import { findCheckout, owner } from "@compforge/repokit";
 /** Repository directory used as the granularity for engineering operations. */
@@ -32,6 +32,24 @@ export class Component {
 }
 export function findGitRoot(path) {
     return findCheckout(path);
+}
+// +spec=Redirects follow the final symlink. New directories inherit the nearest existing
+// ancestor's checkout. A dangling link is an inspection failure, not a missing directory.
+export function locateWrite(cwd, file) {
+    const path = resolve(cwd, file.path);
+    try {
+        const dest = file.followSymlink && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+            ? realpathSync(path) : path;
+        let ancestor = dirname(dest);
+        while (dirname(ancestor) !== ancestor && !lstatSync(ancestor, { throwIfNoEntry: false }))
+            ancestor = dirname(ancestor);
+        const directory = realpathSync(ancestor);
+        return { root: findGitRoot(directory), path: join(directory, relative(ancestor, dest)) };
+    }
+    catch (error) {
+        const code = error.code;
+        throw new InspectionError(`Cannot inspect the write destination (${code && /^E[A-Z0-9]+$/.test(code) ? code : "filesystem error"}).`, { cause: error });
+    }
 }
 export function isGitRepository(path) { return findGitRoot(path) !== undefined; }
 /** One operation's catalog; file ownership is a projection of discovered roots. */

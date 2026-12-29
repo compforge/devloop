@@ -57,6 +57,9 @@ const protectBranch: Rule = {
   applies: (target) => ["commit", "push"].includes(command(target).subcommand ?? ""),
   check: (target) => {
     const value = command(target); const runDirectory = value.workingDirectory.path;
+    if (!runDirectory && (value.workingDirectory.source === "dynamic cd" || value.dashC !== undefined)) {
+      return finding("protect-branch", "Cannot check the branch for a dynamic directory. Use an absolute cd or git -C.", commandLine(value));
+    }
     const repo = runDirectory ? findGitRoot(runDirectory) : undefined;
     if (!repo) return [];
     const branch = currentBranch(repo);
@@ -115,7 +118,7 @@ export const checkoutOwner: Rule = {
         const fileContext = context.forTarget(target);
         const repo = fileContext.gitRoot;
         if (repo && !isIgnored(repo, fileContext.anchorPath)) destinations.set(repo, target.path);
-      } else if (writesCheckout(target)) {
+      } else if (target.kind === "command" && writesCheckout(target)) {
         const directory = writeDirectory(target);
         if (!directory) return finding("checkout-owner", "Unknown write destination. Use an absolute cd, git -C or repocli --repo.", commandLine(target));
         const repo = findGitRoot(directory);
@@ -262,4 +265,19 @@ const layerDeps: Rule = {
   },
 };
 
-export const RULES: readonly Rule[] = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, branchMerged, requirementsEdit, layerDeps];
+const unresolvedWrite: Rule = {
+  name: "write-destination", targetKind: "unresolved_write", applies: () => true,
+  // +spec=Unresolved redirects are advisory. An explicit patch still needs a verifiable destination.
+  // +link=component://devloop/CONCEPTS.md
+  check: target => {
+    if ("kind" in target && target.kind === "unresolved_write" && target.source === "patch") {
+      return finding("write-destination", "Cannot locate the patch destination. Use a literal directory and a quoted heredoc.");
+    }
+    return [{
+      rule: "write-destination", severity: "warn",
+      message: "A shell redirect depends on runtime expansion. Devloop could not check its branch or checkout owner. Use a literal path to enable these checks.",
+    }];
+  },
+};
+
+export const RULES: readonly Rule[] = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, unresolvedWrite, branchMerged, requirementsEdit, layerDeps];

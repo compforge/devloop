@@ -58,6 +58,7 @@ devloop 循环（`enter → 提需求 → 开发 → commit/PR → 人工 merge 
 - devloop 以 Harness 和 session ID 共同标识 owner。进入目录和只读查询不占用 checkout。首次受管写入在执行前原子认领，同一身份后续写入续期。
 - TypeScript hook 与 Python workflow 使用每个 checkout 的 Git 管理目录下的 `devloop-owner.sqlite`。SQLite 的 `BEGIN IMMEDIATE` 将检查、认领和释放串行化。即使分支改变，checkout 的 owner 仍然有效。
 - PreToolUse 在其他规则通过后检查文件编辑、显式输出重定向、可识别的 Git 写命令与 RepoCLI 合入目标。普通 gitignored 文件编辑豁免。无法静态识别的脚本副作用仍需由执行环境隔离。
+- Shell 重定向在执行前按语法解析。字面路径按目标所在 checkout 检查，新目录继承最近已存在的祖先目录，重定向指向软链接时跟随链接检查实际目标。运行时展开导致目标未知时给出警告，无法对该目标执行分支和 owner 检查。同一命令中其他可确定的写入仍需逐一通过准入。显式补丁路径无法确定、已知路径的文件系统检查失败时仍会拒绝执行。
 - 其他 session 可并读，写入被拒时为独立任务创建 worktree。同一任务交接见[交接流程](skills/git-ops/references/worktree.md#hand-off-a-checkout)。
 - SessionEnd 或宿主结束事件只释放本 session 的占用。异常中断后，PID 存活或距上次认领不足 30 分钟时继续保护。没有长期 PID 的宿主只使用超时。
 - RepoKit 按容量和 Git 状态回收 worktree，devloop 占用不会阻止回收。长期任务需留意保留数量和工作成果。

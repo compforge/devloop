@@ -1,5 +1,5 @@
-import { basename, dirname, isAbsolute, resolve } from "node:path";
-import { findGitRoot, findAgentsDocument } from "../../domain/repo-layout.js";
+import { basename } from "node:path";
+import { findGitRoot, locateWrite, findAgentsDocument } from "../../domain/repo-layout.js";
 import { WorkspaceContext } from "../../domain/context/workspace.js";
 import { clearActiveRepo, recordActiveRepo, releaseOwner, type CodingSession, type SessionIdentity } from "../../domain/context/session.js";
 import { appendToolCall, TOOL_CALL_SCHEMA, toolCallStartedAt } from "../../domain/context/tool-calls.js";
@@ -78,26 +78,22 @@ export function finishTool(call: ToolCall, outcome: "succeeded" | "failed"): voi
 function recordToolCall(call: ToolCall, status: "started" | "succeeded" | "failed"): void {
   const { session, change, callId, paths = [] } = call;
   const directory = change.cwd;
-  const anchors: string[] = [];
+  const files = new Map<string, { path: string; followSymlink?: boolean }>(paths.map(path => [path, { path }]));
+  const directories = new Set<string>();
   for (const target of change.targets) {
-    if (target.kind === "file_change") {
-      const path = isAbsolute(target.path) ? target.path : resolve(directory, target.path);
-      anchors.push(dirname(path));
-    } else if (target.workingDirectory.path) anchors.push(target.workingDirectory.path);
+    if (target.kind === "file_change") files.set(target.path, target);
+    else if (target.kind === "command" && target.workingDirectory.path) directories.add(target.workingDirectory.path);
   }
-  for (const value of paths) {
-    const path = isAbsolute(value) ? value : resolve(directory, value);
-    anchors.push(dirname(path));
-  }
-  if (anchors.length === 0) anchors.push(directory);
+  if (!files.size && !directories.size) directories.add(directory);
   const timestamp = Date.now() / 1_000;
   const phase = status === "started" ? "started" : "finished";
   const roots = new Set<string>();
-  for (const anchor of new Set(anchors)) {
-    // Observed paths can be missing or unreadable. Losing a timing record must not
-    // skip policy evaluation; rules independently resolve their targets fail-closed.
-    try { const root = findGitRoot(anchor); if (root) roots.add(root); }
-    catch { /* Keep recording other known checkouts without inventing a location. */ }
+  // Observation failures must never skip policy evaluation or affect another checkout.
+  for (const anchor of [...files.values(), ...directories]) {
+    try {
+      const root = typeof anchor === "string" ? findGitRoot(anchor) : locateWrite(directory, anchor).root;
+      if (root) roots.add(root);
+    } catch { /* Admission independently inspects declared writes. */ }
   }
   for (const root of roots) {
     try {

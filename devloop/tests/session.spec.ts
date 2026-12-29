@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -64,6 +64,9 @@ describe("shared session state", () => {
     expect(await invoke("git add a.txt", "owner")).toEqual({});
     expect(readOwner(cwd)?.session_id).toBe("owner");
     for (const command of [
+      'cd -- "$DIR" && apply_patch <<\'PATCH\'\n*** Add File: f\nPATCH',
+      'apply_patch <<PATCH\n*** Add File: $DIR/f\nPATCH',
+      'cd -- "$DIR" && git push', 'git -C "$DIR" push',
       "git commit -m guest", "git restore a.txt", "git reset -- a.txt", "git switch other",
       "git checkout -- a.txt", "git add a.txt", "echo hi > a.txt", "echo hi>>a.txt",
       "repocli worktree merge source --repo .", "repocli git rebase start --repo=.",
@@ -80,7 +83,12 @@ describe("shared session state", () => {
     const target = temporaryRoot("devloop-target-");
     for (const root of [cwd, target]) execFileSync("git", ["init", "-q", "-b", "topic", root]);
     expect(acquireOwner(target, { harness: "claude", sessionId: "owner" })).toBe(true);
+    writeFileSync(join(target, "log"), "");
+    symlinkSync(join(target, "log"), join(cwd, "output"));
     for (const command of [
+      "echo ok > output",
+      `cd -- "${target}" && echo ok > new/log`,
+      `echo ok > "$T/log" 2> "${target}/new/log"`,
       `repocli worktree merge example --repo "${target}"`,
       `git add local.txt && git -C "${target}" add other.txt`,
     ]) {

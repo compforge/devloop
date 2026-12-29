@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, finishTool, initializeBoard, releaseOwner, } from "../../core.js";
+import { beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, locateWrite, finishTool, initializeBoard, releaseOwner, } from "../../core.js";
 import { toolCall } from "../tools.js";
 const parent = fileURLToPath(new URL("../../", import.meta.url));
 const pluginRoot = existsSync(join(parent, "package.json")) ? parent : fileURLToPath(new URL("../../../", import.meta.url));
@@ -146,16 +146,18 @@ async function setup(ctx) {
             log("admission_failed", error, event.sessionID);
         }
         for (const target of call.change.targets) {
-            const directory = target.kind === "file_change" ? dirname(resolve(state.cwd, target.path)) : target.workingDirectory.path;
-            if (!directory)
+            if (target.kind === "unresolved_write")
+                continue;
+            const path = target.kind === "file_change" ? target.path : target.workingDirectory.path;
+            if (!path)
                 continue;
             try {
-                const repo = findGitRoot(directory);
+                const repo = target.kind === "file_change" ? locateWrite(state.cwd, target).root : findGitRoot(path);
                 if (repo)
                     state.roots.add(repo);
             }
             catch (error) {
-                log("checkout_tracking_failed", error, event.sessionID, directory);
+                log("checkout_tracking_failed", error, event.sessionID, path);
             }
         }
         if (denial) {

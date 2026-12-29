@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PullRequestContext, type PullRequestSnapshot } from "@compforge/repokit";
@@ -39,6 +39,32 @@ describe("PR decision queries", () => {
     expect(lookup.mock.calls[1]![0]).toEqual(join(lookup.mock.calls[0]![0], "second"));
     await run();
     expect(lookup).toHaveBeenCalledTimes(4);
+  });
+
+  it("checks a new directory against the destination checkout, not the invocation checkout", async () => {
+    const { root } = fixture();
+    const outside = mkdtempSync(join(tmpdir(), "devloop-out-")); roots.push(outside);
+    const run = (cwd: string, command: string) => evaluateTool({ harness: "claude", toolName: "Bash", cwd, toolInput: { command } });
+    symlinkSync(root, join(outside, "checkout"));
+    const denied = await run(outside, "printf ok > checkout/new/nested/log");
+    expect(denied.findings).toContainEqual(expect.objectContaining({ rule: "branch-merged", message: expect.stringContaining("is inactive") }));
+    expect((await run(root, `printf ok > '${outside}/new/nested/log'`)).action).toBe("allow");
+    symlinkSync(join(root, "missing"), join(outside, "dangling"));
+    expect((await run(outside, "printf ok > dangling/new/log")).findings[0]?.message).toContain("ENOENT");
+    const unknown = await run(outside, 'T=$(mktemp -d); printf ok > "$T/log" 2>&1');
+    expect(unknown).toMatchObject({ action: "warn", findings: [{ rule: "write-destination", severity: "warn" }] });
+  });
+
+  it("still checks a known redirect alongside a dynamic one", async () => {
+    const { root } = fixture();
+    const outside = mkdtempSync(join(tmpdir(), "devloop-out-")); roots.push(outside);
+    symlinkSync(root, join(outside, "checkout"));
+    const mixed = await evaluateTool({
+      harness: "claude", toolName: "Bash", cwd: outside,
+      toolInput: { command: 'cd -- checkout && echo ok > "$T/log" 2> new/log' },
+    });
+    expect(mixed.action).toBe("deny");
+    expect(mixed.findings).toContainEqual(expect.objectContaining({ rule: "branch-merged", message: expect.stringContaining("is inactive") }));
   });
 
   it("consumes native observations without a devloop PR snapshot", async () => {

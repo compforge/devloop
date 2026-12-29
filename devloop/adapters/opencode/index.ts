@@ -7,7 +7,7 @@ import type { Session } from "@opencode/schema/session";
 import type { Skill } from "@opencode/schema/skill";
 import { parse } from "yaml";
 import {
-  beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, finishTool, initializeBoard, releaseOwner,
+  beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, findWriteRoot, finishTool, initializeBoard, releaseOwner,
 } from "../../core.js";
 import { toolCall } from "../tools.js";
 
@@ -135,9 +135,10 @@ async function setup(ctx: Context): Promise<() => void> {
       } else if (decision.action === "warn") log("tool_warning", decisionMessage(decision), event.sessionID);
     } catch (error) { log("admission_failed", error, event.sessionID); }
     for (const target of call.change.targets) {
+      if (target.kind === "unresolved_write") continue;
       const directory = target.kind === "file_change" ? dirname(resolve(state.cwd, target.path)) : target.workingDirectory.path;
       if (!directory) continue;
-      try { const repo = findGitRoot(directory); if (repo) state.roots.add(repo); }
+      try { const repo = target.kind === "file_change" ? findWriteRoot(directory) : findGitRoot(directory); if (repo) state.roots.add(repo); }
       catch (error) { log("checkout_tracking_failed", error, event.sessionID, directory); }
     }
     if (denial) {

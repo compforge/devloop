@@ -138,6 +138,7 @@ function splitShell(command) {
 }
 function shellWords(command, outputs) {
     const words = [];
+    let expands = false;
     let current = "";
     let quote = "";
     let escaped = false;
@@ -145,11 +146,9 @@ function shellWords(command, outputs) {
     function finishWord() {
         if (!current)
             return;
-        if (redirect)
-            outputs.push(current);
-        else
-            words.push(current);
+        (redirect ? outputs : words).push({ value: current, expands });
         current = "";
+        expands = false;
         redirect = false;
     }
     for (let i = 0; i < command.length; i++) {
@@ -163,6 +162,9 @@ function shellWords(command, outputs) {
             escaped = true;
             continue;
         }
+        // Record expansion before removing quotes; escaped and single-quoted metacharacters are literal.
+        if (quote !== "'" && (char === "$" || char === "`" || !quote && ("*?[{".includes(char) || char === "~" && !current)))
+            expands = true;
         if (quote) {
             if (char === quote)
                 quote = "";
@@ -241,15 +243,19 @@ export function commandTargets(command, base) {
         const commandLine = projectSubstitutions(text, "command", projectNested);
         const inputs = documents.map(doc => doc.quoted ? doc.body : projectSubstitutions(doc.body, "heredoc", projectNested));
         const outputs = [];
-        const words = shellWords(commandLine, outputs);
-        for (const path of outputs) {
-            if (path.startsWith("/dev/"))
-                continue;
-            targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve(current.path, path) : path });
+        const tokens = shellWords(commandLine, outputs);
+        const words = tokens.map(word => word.value);
+        const dependsOnCd = (path) => current.source === "dynamic cd" && !isAbsolute(path);
+        for (const { value: path, expands } of outputs) {
+            if (expands || dependsOnCd(path))
+                targets.push({ kind: "unresolved_write" });
+            else if (!path.startsWith("/dev/"))
+                targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve(current.path, path) : path });
         }
         if (words[0] === "cd" && words[1]) {
             const path = isAbsolute(words[1]) ? words[1] : current.path ? resolve(current.path, words[1]) : undefined;
-            current = { ...(path ? { path } : {}), source: "command cd" };
+            const dynamic = tokens[1].expands || words[1] === "-" || dependsOnCd(words[1]);
+            current = { ...(path ? { path } : {}), source: dynamic ? "dynamic cd" : "command cd" };
             continue;
         }
         const target = commandTarget(unwrapLauncher(words), current);
@@ -270,7 +276,7 @@ export function commandTargets(command, base) {
         }
         else if (executable === "apply_patch" && input) {
             for (const file of patchFileChanges(input)) {
-                targets.push({ ...file, path: current.path ? resolve(current.path, file.path) : file.path });
+                targets.push(dependsOnCd(file.path) ? { kind: "unresolved_write" } : { ...file, path: current.path ? resolve(current.path, file.path) : file.path });
             }
         }
         targets.push(target);

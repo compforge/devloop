@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, resolve } from "node:path";
 import { architectureConfig, type JsonObject } from "../../lib/config.js";
-import { findGitRoot, inspectCatalog, type ComponentCatalog } from "../../domain/repo-layout.js";
+import { findGitRoot, findWriteRoot, inspectCatalog, type ComponentCatalog } from "../../domain/repo-layout.js";
 import { evaluateGate, type GateView } from "../../domain/context/gate.js";
 import type { SessionIdentity } from "../../domain/context/session.js";
 import type { Target } from "./domain.js";
@@ -24,7 +24,7 @@ export class PolicyContext {
 
   forTarget(target: Target): PolicyContext {
     if (target.kind === "file_change") return new PolicyContext(this.cwd, this.identity, target.path, this.cache);
-    return target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
+    return target.kind === "command" && target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
   }
 
   catalog(repo: string): Promise<ComponentCatalog> {
@@ -53,6 +53,6 @@ export class PolicyContext {
 
   get sessionId(): string { return this.identity.sessionId; }
   get harness(): string { return this.identity.harness; }
-  get gitRoot(): string | undefined { return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : undefined; }
+  get gitRoot(): string | undefined { return this.anchorPath ? findWriteRoot(this.anchorDirectory) : this.cwd ? findGitRoot(this.cwd) : undefined; }
   get architecture(): JsonObject { return architectureConfig(this.gitRoot); }
 }

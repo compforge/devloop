@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, resolve } from "node:path";
-import { findGitRoot, findAgentsDocument } from "../../domain/repo-layout.js";
+import { findGitRoot, findWriteRoot, findAgentsDocument } from "../../domain/repo-layout.js";
 import { WorkspaceContext } from "../../domain/context/workspace.js";
 import { clearActiveRepo, recordActiveRepo, releaseOwner } from "../../domain/context/session.js";
 import { appendToolCall, TOOL_CALL_SCHEMA, toolCallStartedAt } from "../../domain/context/tool-calls.js";
@@ -81,7 +81,7 @@ function recordToolCall(call, status) {
             const path = isAbsolute(target.path) ? target.path : resolve(directory, target.path);
             anchors.push(dirname(path));
         }
-        else if (target.workingDirectory.path)
+        else if (target.kind === "command" && target.workingDirectory.path)
             anchors.push(target.workingDirectory.path);
     }
     for (const value of paths) {
@@ -97,7 +97,7 @@ function recordToolCall(call, status) {
         // Observed paths can be missing or unreadable. Losing a timing record must not
         // skip policy evaluation; rules independently resolve their targets fail-closed.
         try {
-            const root = findGitRoot(anchor);
+            const root = findWriteRoot(anchor);
             if (root)
                 roots.add(root);
         }

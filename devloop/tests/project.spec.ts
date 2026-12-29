@@ -28,6 +28,20 @@ describe("projectTool", () => {
     expect(targets.filter(t => t.kind === "command").map(t => t.argv[0])).toEqual(["git", "cat", "cat", "echo"]);
   });
 
+  // +case=Only active shell expansion makes a redirect destination unknown before dispatch.
+  it.each(['"$DIR/log"', '${DIR}/log', '$(mktemp -d)/log', '"`pwd`/log"'])("marks %s as unresolved", operand => {
+    expect(shell(`printf ok > ${operand}`).filter(target => target.kind !== "command")).toEqual([{ kind: "unresolved_write" }]);
+  });
+
+  it.each(["'$DIR/log'", '\\$DIR/log', '"\\$DIR/log"'])("preserves literal %s", operand => {
+    expect(shell(`printf ok > ${operand}`)[0]).toMatchObject({ kind: "file_change", path: "$DIR/log" });
+  });
+
+  it("propagates an expanding cd to relative redirects but not absolute ones", () => {
+    const writes = shell('cd "$DIR" && (printf ok > log); printf ok > /tmp/log').filter(t => t.kind !== "command");
+    expect(writes).toEqual([{ kind: "unresolved_write" }, { kind: "file_change", mode: "write", path: "/tmp/log" }]);
+  });
+
   it("projects patch and shell input at the directory of each command", () => {
     const command = [
       "cd /a && apply_patch <<-'PATCH'", "\t*** Begin Patch", "\t*** Update File: one.ts",

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, finishTool, initializeBoard, releaseOwner, } from "../../core.js";
+import { beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, findWriteRoot, finishTool, initializeBoard, releaseOwner, } from "../../core.js";
 import { toolCall } from "../tools.js";
 const parent = fileURLToPath(new URL("../../", import.meta.url));
 const pluginRoot = existsSync(join(parent, "package.json")) ? parent : fileURLToPath(new URL("../../../", import.meta.url));
@@ -146,11 +146,13 @@ async function setup(ctx) {
             log("admission_failed", error, event.sessionID);
         }
         for (const target of call.change.targets) {
+            if (target.kind === "unresolved_write")
+                continue;
             const directory = target.kind === "file_change" ? dirname(resolve(state.cwd, target.path)) : target.workingDirectory.path;
             if (!directory)
                 continue;
             try {
-                const repo = findGitRoot(directory);
+                const repo = target.kind === "file_change" ? findWriteRoot(directory) : findGitRoot(directory);
                 if (repo)
                     state.roots.add(repo);
             }

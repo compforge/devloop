@@ -1,5 +1,5 @@
 export type Severity = "warn" | "deny";
-export type TargetKind = "command" | "file_change" | "change";
+export type TargetKind = Target["kind"] | "change";
 
 export interface WorkingDirectory { readonly path?: string; readonly source: string }
 export interface CommandTarget {
@@ -18,7 +18,7 @@ export interface FileChangeTarget {
   readonly content?: string;
   readonly edits?: readonly { readonly before: string; readonly after: string; readonly all: boolean }[];
 }
-export type Target = CommandTarget | FileChangeTarget;
+export type Target = CommandTarget | FileChangeTarget | { readonly kind: "unresolved_write" };
 export interface Change { readonly targets: readonly Target[]; readonly cwd: string; readonly tool: string; readonly command: string }
 export interface Finding { readonly rule: string; readonly severity: Severity; readonly message: string; readonly locator?: string }
 export interface Decision { readonly action: "allow" | "warn" | "deny"; readonly findings: readonly Finding[] }

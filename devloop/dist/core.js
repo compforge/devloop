@@ -1,5 +1,5 @@
 export { BoardRuntime } from "./domain/board/runtime.js";
-export { findGitRoot } from "./domain/repo-layout.js";
+export { findGitRoot, findWriteRoot } from "./domain/repo-layout.js";
 export { releaseOwner } from "./domain/context/session.js";
 export * from "./hooks/core/domain.js";
 export { evaluateChange } from "./hooks/core/policy.js";

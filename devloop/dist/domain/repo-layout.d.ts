@@ -13,6 +13,7 @@ export declare class Component {
     static fromInfo(root: string, info: ComponentBinding): Component;
 }
 export declare function findGitRoot(path: string): string | undefined;
+export declare function findWriteRoot(directory: string): string | undefined;
 export declare function isGitRepository(path: string): boolean;
 /** One operation's catalog; file ownership is a projection of discovered roots. */
 export declare class ComponentCatalog {

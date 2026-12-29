@@ -8947,8 +8947,8 @@ var require_proper_lockfile = __commonJS({
 import { readFileSync as readFileSync8 } from "node:fs";
 
 // domain/repo-layout.ts
-import { existsSync as existsSync3, realpathSync as realpathSync3 } from "node:fs";
-import { basename as basename4, join as join11, relative as relative2, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync3, lstatSync as lstatSync2, realpathSync as realpathSync3 } from "node:fs";
+import { basename as basename4, dirname as dirname7, join as join11, relative as relative2, resolve as resolve4 } from "node:path";
 
 // node_modules/@compforge/repokit/dist/inspect.js
 import { realpath as realpath2 } from "node:fs/promises";
@@ -13152,6 +13152,16 @@ var Component = class _Component {
 function findGitRoot(path) {
   return findCheckout(path);
 }
+function findWriteRoot(directory) {
+  let path = resolve4(directory);
+  try {
+    while (dirname7(path) !== path && !lstatSync2(path, { throwIfNoEntry: false })) path = dirname7(path);
+    return findGitRoot(path);
+  } catch (error) {
+    const code = error.code;
+    throw new InspectionError(`Cannot inspect the write destination (${code && /^E[A-Z0-9]+$/.test(code) ? code : "filesystem error"}).`, { cause: error });
+  }
+}
 var ComponentCatalog = class {
   constructor(root, report) {
     this.root = root;
@@ -13198,7 +13208,7 @@ import { join as join13, resolve as resolve6 } from "node:path";
 // lib/config.ts
 import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname7, isAbsolute, join as join12, resolve as resolve5 } from "node:path";
+import { dirname as dirname8, isAbsolute, join as join12, resolve as resolve5 } from "node:path";
 
 // lib/git-state.ts
 var PROTECTED_BRANCHES = [/^main$/, /^master$/, /^release$/, /^release.*/, /.*release$/];
@@ -13270,8 +13280,8 @@ function ancestorFiles(root) {
   while (true) {
     const candidate = join12(current, ".devloop", "config.json");
     if (resolve5(candidate) !== global2 && existsSync4(candidate)) found.push(candidate);
-    if (current === home || current === dirname7(current)) break;
-    current = dirname7(current);
+    if (current === home || current === dirname8(current)) break;
+    current = dirname8(current);
   }
   return found.reverse();
 }
@@ -13300,7 +13310,7 @@ function loadConfig2(repo) {
 }
 function saveConfig(data) {
   const path = configFile();
-  mkdirSync2(dirname7(path), { recursive: true });
+  mkdirSync2(dirname8(path), { recursive: true });
   const temporary = `${path}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(data, null, 2)}
 `, "utf8");
@@ -13340,7 +13350,7 @@ function isHostHome(path) {
 
 // lib/parsers.ts
 import { existsSync as existsSync5, readFileSync as readFileSync3 } from "node:fs";
-import { basename as basename5, dirname as dirname8, isAbsolute as isAbsolute2, resolve as resolve7 } from "node:path";
+import { basename as basename5, dirname as dirname9, isAbsolute as isAbsolute2, resolve as resolve7 } from "node:path";
 function read(path) {
   if (!existsSync5(path)) return void 0;
   try {
@@ -13372,13 +13382,13 @@ function parseReferencesSection(path) {
       const after = value.slice(link.index + link[0].length).replace(/^[:：—-]+/, "").trim();
       const title = before || link[1].trim();
       const description = before ? [link[1] !== link[2] ? link[1] : "", after].filter(Boolean).join(" ") : after || link[1];
-      entries.push({ title, path: concretePath(link[2].trim(), dirname8(path)), description });
+      entries.push({ title, path: concretePath(link[2].trim(), dirname9(path)), description });
       continue;
     }
     const bare = /`([^`]+\.md)`/.exec(value);
     if (bare?.[1]) {
       const description = `${value.slice(0, bare.index)} ${value.slice(bare.index + bare[0].length)}`.replace(/[:：—-]+/g, " ").trim();
-      entries.push({ title: basename5(bare[1]), path: concretePath(bare[1], dirname8(path)), description: description || basename5(bare[1]) });
+      entries.push({ title: basename5(bare[1]), path: concretePath(bare[1], dirname9(path)), description: description || basename5(bare[1]) });
     }
   }
   return entries;
@@ -13417,7 +13427,7 @@ function parseSubprojectsSection(path) {
 }
 
 // domain/context/workspace.ts
-import { existsSync as existsSync7, lstatSync as lstatSync2, readdirSync, realpathSync as realpathSync4 } from "node:fs";
+import { existsSync as existsSync7, lstatSync as lstatSync3, readdirSync, realpathSync as realpathSync4 } from "node:fs";
 import { join as join15, resolve as resolve9 } from "node:path";
 
 // domain/context/base.ts
@@ -13436,7 +13446,7 @@ function stale(timestamp, ttl, at = now()) {
 
 // domain/context/store.ts
 import { appendFileSync as appendFileSync2, existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync4, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname9, join as join14, parse as parse2, resolve as resolve8 } from "node:path";
+import { dirname as dirname10, join as join14, parse as parse2, resolve as resolve8 } from "node:path";
 var STATE_DIRECTORY_NAME = ".devloop";
 var WORKSPACE_STATE_FILE = "context.json";
 function sharedStateRoot(root) {
@@ -13457,8 +13467,8 @@ function segmentFile(root, name) {
 }
 function atomicWrite(path, data) {
   try {
-    mkdirSync3(dirname9(path), { recursive: true });
-    const temporary = join14(dirname9(path), `${parse2(path).base}.${process.pid}.tmp`);
+    mkdirSync3(dirname10(path), { recursive: true });
+    const temporary = join14(dirname10(path), `${parse2(path).base}.${process.pid}.tmp`);
     writeFileSync2(temporary, JSON.stringify(data, null, 2), "utf8");
     renameSync2(temporary, path);
   } catch {
@@ -13485,7 +13495,7 @@ function loadSegment(root, name) {
 function appendLedger(root, name, record2) {
   try {
     const path = join14(stateDirectory(root), `${name}.jsonl`);
-    mkdirSync3(dirname9(path), { recursive: true });
+    mkdirSync3(dirname10(path), { recursive: true });
     appendFileSync2(path, `${JSON.stringify(record2)}
 `, "utf8");
   } catch {
@@ -13503,7 +13513,7 @@ function discoverSubprojectNames(root) {
       if (name.startsWith(".") || DISCOVERY_SKIP.has(name)) return false;
       const path = join15(root, name);
       try {
-        return (lstatSync2(path).isDirectory() || lstatSync2(path).isSymbolicLink()) && isGitRepository(path);
+        return (lstatSync3(path).isDirectory() || lstatSync3(path).isSymbolicLink()) && isGitRepository(path);
       } catch {
         return false;
       }
@@ -13633,7 +13643,7 @@ function findContainingWorkspace(path) {
 
 // domain/context/session.ts
 import { existsSync as existsSync9, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, statSync as statSync3, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
-import { basename as basename6, dirname as dirname10, join as join17, resolve as resolve11 } from "node:path";
+import { basename as basename6, dirname as dirname11, join as join17, resolve as resolve11 } from "node:path";
 import { createRequire as createRequire2 } from "node:module";
 var OWNER_TTL_SECONDS = 1800;
 function safeHarness(harness) {
@@ -13725,7 +13735,7 @@ function activeBinding(path, enforceTtl) {
 function recordActiveRepo(workspaceRoot2, repo, sessionId) {
   const path = activeRepoFile(workspaceRoot2, sessionId);
   try {
-    mkdirSync4(dirname10(path), { recursive: true });
+    mkdirSync4(dirname11(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
     writeFileSync3(temporary, JSON.stringify({ repo_dir: resolve11(repo), ts: now() }));
     renameSync3(temporary, path);
@@ -14249,7 +14259,7 @@ async function evaluate(change, context, rules) {
 }
 
 // hooks/core/context.ts
-import { dirname as dirname11, isAbsolute as isAbsolute3, resolve as resolve12 } from "node:path";
+import { dirname as dirname12, isAbsolute as isAbsolute3, resolve as resolve12 } from "node:path";
 
 // domain/context/gate.ts
 async function evaluateGate(repo) {
@@ -14285,7 +14295,7 @@ var PolicyContext = class _PolicyContext {
     this.cwd = cwd;
     this.identity = identity;
     this.anchorPath = anchorPath ? isAbsolute3(anchorPath) ? anchorPath : resolve12(cwd, anchorPath) : "";
-    this.anchorDirectory = this.anchorPath ? dirname11(this.anchorPath) : cwd;
+    this.anchorDirectory = this.anchorPath ? dirname12(this.anchorPath) : cwd;
   }
   cache;
   cwd;
@@ -14294,7 +14304,7 @@ var PolicyContext = class _PolicyContext {
   anchorDirectory;
   forTarget(target) {
     if (target.kind === "file_change") return new _PolicyContext(this.cwd, this.identity, target.path, this.cache);
-    return target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
+    return target.kind === "command" && target.workingDirectory.path ? new _PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
   }
   catalog(repo) {
     const key = resolve12(repo);
@@ -14323,7 +14333,7 @@ var PolicyContext = class _PolicyContext {
     return this.identity.harness;
   }
   get gitRoot() {
-    return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : void 0;
+    return this.anchorPath ? findWriteRoot(this.anchorDirectory) : this.cwd ? findGitRoot(this.cwd) : void 0;
   }
   get architecture() {
     return architectureConfig(this.gitRoot);
@@ -14332,7 +14342,7 @@ var PolicyContext = class _PolicyContext {
 
 // hooks/rules/index.ts
 import { existsSync as existsSync10, readFileSync as readFileSync6 } from "node:fs";
-import { basename as basename8, dirname as dirname12, extname, isAbsolute as isAbsolute4, join as join19, resolve as resolve13 } from "node:path";
+import { basename as basename8, dirname as dirname13, extname, isAbsolute as isAbsolute4, join as join19, resolve as resolve13 } from "node:path";
 function command(target) {
   return target;
 }
@@ -14460,7 +14470,7 @@ var checkoutOwner = {
         const fileContext = context.forTarget(target);
         const repo = fileContext.gitRoot;
         if (repo && !isIgnored(repo, fileContext.anchorPath)) destinations.set(repo, target.path);
-      } else if (writesCheckout(target)) {
+      } else if (target.kind === "command" && writesCheckout(target)) {
         const directory = writeDirectory(target);
         if (!directory) return finding("checkout-owner", "Unknown write destination. Use an absolute cd, git -C or repocli --repo.", commandLine(target));
         const repo = findGitRoot(directory);
@@ -14554,8 +14564,8 @@ var requirementsEdit = {
   check: (target, context) => {
     const path = context.anchorPath || file(target).path;
     if (basename8(path) !== "requirements.txt") return [];
-    const parent = dirname12(path);
-    return existsSync10(join19(parent, "pyproject.toml")) || existsSync10(join19(dirname12(parent), "pyproject.toml")) ? finding("requirements-edit", `\`${path}\` is generated dependency output. Edit pyproject.toml, then regenerate it with uv.`, file(target).path) : [];
+    const parent = dirname13(path);
+    return existsSync10(join19(parent, "pyproject.toml")) || existsSync10(join19(dirname13(parent), "pyproject.toml")) ? finding("requirements-edit", `\`${path}\` is generated dependency output. Edit pyproject.toml, then regenerate it with uv.`, file(target).path) : [];
   }
 };
 function stringArray(value) {
@@ -14606,7 +14616,14 @@ var layerDeps = {
     });
   }
 };
-var RULES = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, branchMerged, requirementsEdit, layerDeps];
+var unresolvedWrite = {
+  name: "write-destination",
+  targetKind: "unresolved_write",
+  failurePolicy: "fail_closed",
+  applies: () => true,
+  check: () => finding("write-destination", "Cannot determine the shell write destination before execution. Use a literal path so devloop can check the target checkout.")
+};
+var RULES = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, unresolvedWrite, branchMerged, requirementsEdit, layerDeps];
 
 // hooks/friction.ts
 function recordDeniedDecision(root, decision2, input) {
@@ -14768,15 +14785,16 @@ function splitShell(command2) {
 }
 function shellWords(command2, outputs) {
   const words = [];
+  let expands = false;
   let current = "";
   let quote = "";
   let escaped = false;
   let redirect = false;
   function finishWord() {
     if (!current) return;
-    if (redirect) outputs.push(current);
-    else words.push(current);
+    (redirect ? outputs : words).push({ value: current, expands });
     current = "";
+    expands = false;
     redirect = false;
   }
   for (let i = 0; i < command2.length; i++) {
@@ -14790,6 +14808,7 @@ function shellWords(command2, outputs) {
       escaped = true;
       continue;
     }
+    if (quote !== "'" && (char === "$" || char === "`" || !quote && ("*?[{".includes(char) || char === "~" && !current))) expands = true;
     if (quote) {
       if (char === quote) quote = "";
       else current += char;
@@ -14858,14 +14877,17 @@ function commandTargets(command2, base) {
     const commandLine2 = projectSubstitutions(text5, "command", projectNested);
     const inputs = documents.map((doc) => doc.quoted ? doc.body : projectSubstitutions(doc.body, "heredoc", projectNested));
     const outputs = [];
-    const words = shellWords(commandLine2, outputs);
-    for (const path of outputs) {
-      if (path.startsWith("/dev/")) continue;
-      targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve14(current.path, path) : path });
+    const tokens = shellWords(commandLine2, outputs);
+    const words = tokens.map((word) => word.value);
+    const dependsOnCd = (path) => current.source === "dynamic cd" && !isAbsolute5(path);
+    for (const { value: path, expands } of outputs) {
+      if (expands || dependsOnCd(path)) targets.push({ kind: "unresolved_write" });
+      else if (!path.startsWith("/dev/")) targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve14(current.path, path) : path });
     }
     if (words[0] === "cd" && words[1]) {
       const path = isAbsolute5(words[1]) ? words[1] : current.path ? resolve14(current.path, words[1]) : void 0;
-      current = { ...path ? { path } : {}, source: "command cd" };
+      const dynamic = tokens[1].expands || words[1] === "-" || dependsOnCd(words[1]);
+      current = { ...path ? { path } : {}, source: dynamic ? "dynamic cd" : "command cd" };
       continue;
     }
     const target = commandTarget(unwrapLauncher(words), current);
@@ -14884,7 +14906,7 @@ function commandTargets(command2, base) {
       }
     } else if (executable === "apply_patch" && input) {
       for (const file2 of patchFileChanges(input)) {
-        targets.push({ ...file2, path: current.path ? resolve14(current.path, file2.path) : file2.path });
+        targets.push(dependsOnCd(file2.path) ? { kind: "unresolved_write" } : { ...file2, path: current.path ? resolve14(current.path, file2.path) : file2.path });
       }
     }
     targets.push(target);
@@ -14996,7 +15018,7 @@ function patchFileChanges(value) {
 }
 
 // hooks/core/runtime.ts
-import { basename as basename10, dirname as dirname13, isAbsolute as isAbsolute6, resolve as resolve15 } from "node:path";
+import { basename as basename10, dirname as dirname14, isAbsolute as isAbsolute6, resolve as resolve15 } from "node:path";
 
 // domain/context/tool-calls.ts
 import { existsSync as existsSync11, mkdirSync as mkdirSync5, readFileSync as readFileSync7, renameSync as renameSync4, statSync as statSync4, utimesSync, writeFileSync as writeFileSync4 } from "node:fs";
@@ -15117,12 +15139,12 @@ function recordToolCall(call, status) {
   for (const target of change.targets) {
     if (target.kind === "file_change") {
       const path = isAbsolute6(target.path) ? target.path : resolve15(directory, target.path);
-      anchors.push(dirname13(path));
-    } else if (target.workingDirectory.path) anchors.push(target.workingDirectory.path);
+      anchors.push(dirname14(path));
+    } else if (target.kind === "command" && target.workingDirectory.path) anchors.push(target.workingDirectory.path);
   }
   for (const value of paths) {
     const path = isAbsolute6(value) ? value : resolve15(directory, value);
-    anchors.push(dirname13(path));
+    anchors.push(dirname14(path));
   }
   if (anchors.length === 0) anchors.push(directory);
   const timestamp = Date.now() / 1e3;
@@ -15130,7 +15152,7 @@ function recordToolCall(call, status) {
   const roots = /* @__PURE__ */ new Set();
   for (const anchor of new Set(anchors)) {
     try {
-      const root = findGitRoot(anchor);
+      const root = findWriteRoot(anchor);
       if (root) roots.add(root);
     } catch {
     }

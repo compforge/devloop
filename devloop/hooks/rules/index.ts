@@ -115,7 +115,7 @@ export const checkoutOwner: Rule = {
         const fileContext = context.forTarget(target);
         const repo = fileContext.gitRoot;
         if (repo && !isIgnored(repo, fileContext.anchorPath)) destinations.set(repo, target.path);
-      } else if (writesCheckout(target)) {
+      } else if (target.kind === "command" && writesCheckout(target)) {
         const directory = writeDirectory(target);
         if (!directory) return finding("checkout-owner", "Unknown write destination. Use an absolute cd, git -C or repocli --repo.", commandLine(target));
         const repo = findGitRoot(directory);
@@ -262,4 +262,9 @@ const layerDeps: Rule = {
   },
 };
 
-export const RULES: readonly Rule[] = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, branchMerged, requirementsEdit, layerDeps];
+const unresolvedWrite: Rule = {
+  name: "write-destination", targetKind: "unresolved_write", failurePolicy: "fail_closed", applies: () => true,
+  check: () => finding("write-destination", "Cannot determine the shell write destination before execution. Use a literal path so devloop can check the target checkout."),
+};
+
+export const RULES: readonly Rule[] = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, unresolvedWrite, branchMerged, requirementsEdit, layerDeps];

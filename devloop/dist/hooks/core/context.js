@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, resolve } from "node:path";
 import { architectureConfig } from "../../lib/config.js";
-import { findGitRoot, inspectCatalog } from "../../domain/repo-layout.js";
+import { findGitRoot, findWriteRoot, inspectCatalog } from "../../domain/repo-layout.js";
 import { evaluateGate } from "../../domain/context/gate.js";
 /** Read-only facts exposed to policy rules. */
 export class PolicyContext {
@@ -22,7 +22,7 @@ export class PolicyContext {
     forTarget(target) {
         if (target.kind === "file_change")
             return new PolicyContext(this.cwd, this.identity, target.path, this.cache);
-        return target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
+        return target.kind === "command" && target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
     }
     catalog(repo) {
         const key = resolve(repo);
@@ -49,7 +49,7 @@ export class PolicyContext {
     }
     get sessionId() { return this.identity.sessionId; }
     get harness() { return this.identity.harness; }
-    get gitRoot() { return this.anchorDirectory ? findGitRoot(this.anchorDirectory) : undefined; }
+    get gitRoot() { return this.anchorPath ? findWriteRoot(this.anchorDirectory) : this.cwd ? findGitRoot(this.cwd) : undefined; }
     get architecture() { return architectureConfig(this.gitRoot); }
 }
 //# sourceMappingURL=context.js.map

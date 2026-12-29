@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { inspectRepository, InspectionError } from "../lib/repokit.js";
 import { findCheckout, owner, type ComponentBinding, type InspectReport, type Tool, type Depot } from "@compforge/repokit";
 
@@ -29,6 +29,17 @@ export class Component {
 
 export function findGitRoot(path: string): string | undefined {
   return findCheckout(path);
+}
+// +spec=New directories inherit the checkout of their closest existing ancestor. A dangling link is not a missing directory.
+export function findWriteRoot(directory: string): string | undefined {
+  let path = resolve(directory);
+  try {
+    while (dirname(path) !== path && !lstatSync(path, { throwIfNoEntry: false })) path = dirname(path);
+    return findGitRoot(path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new InspectionError(`Cannot inspect the write destination (${code && /^E[A-Z0-9]+$/.test(code) ? code : "filesystem error"}).`, { cause: error });
+  }
 }
 export function isGitRepository(path: string): boolean { return findGitRoot(path) !== undefined; }
 

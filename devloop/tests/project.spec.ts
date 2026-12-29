@@ -30,7 +30,7 @@ describe("projectTool", () => {
 
   // +case=Only active shell expansion makes a redirect destination unknown before dispatch.
   it.each(['"$DIR/log"', '${DIR}/log', '$(mktemp -d)/log', '"`pwd`/log"'])("marks %s as unresolved", operand => {
-    expect(shell(`printf ok > ${operand}`).filter(target => target.kind !== "command")).toEqual([{ kind: "unresolved_write" }]);
+    expect(shell(`printf ok > ${operand}`).filter(target => target.kind !== "command")).toEqual([{ kind: "unresolved_write", source: "redirect" }]);
   });
 
   it.each(["'$DIR/log'", '\\$DIR/log', '"\\$DIR/log"'])("preserves literal %s", operand => {
@@ -39,7 +39,40 @@ describe("projectTool", () => {
 
   it("propagates an expanding cd to relative redirects but not absolute ones", () => {
     const writes = shell('cd "$DIR" && (printf ok > log); printf ok > /tmp/log').filter(t => t.kind !== "command");
-    expect(writes).toEqual([{ kind: "unresolved_write" }, { kind: "file_change", mode: "write", path: "/tmp/log" }]);
+    expect(writes).toMatchObject([{ kind: "unresolved_write" }, { kind: "file_change", mode: "write", path: "/tmp/log" }]);
+  });
+
+  it.each(['"cost$.txt"', "'cost$.txt'", 'cost$.txt', 'cost\\$.txt'])("keeps the literal dollar in %s", operand => {
+    expect(shell(`echo > ${operand}`)[0]).toMatchObject({ kind: "file_change", path: "cost$.txt" });
+  });
+
+  it("distinguishes output files from descriptors, comparisons and quoted data", () => {
+    const writes = shell('[[ a > b ]]; echo "a > b" 2>&1 >&- >| log; echo done &>> trace; cat < input <> state');
+    expect(writes.filter(t => t.kind !== "command")).toMatchObject(["log", "trace", "state"].map(path => ({
+      kind: "file_change", mode: "write", path,
+    })));
+  });
+
+  // +case=An option terminator is never the directory. Only an absolute cd restores a lost anchor.
+  it("tracks cd operands through options, dynamic directories and nested shells", () => {
+    const command = 'cd -P -- /repo && (cd -- sub && echo > local); echo > log; cd -- "$DIR"; cd sub; echo > relative; cd /known; echo > final';
+    expect(shell(command).filter(t => t.kind !== "command")).toMatchObject([
+      { kind: "file_change", mode: "write", path: "/repo/sub/local" },
+      { kind: "file_change", mode: "write", path: "/repo/log" },
+      { kind: "unresolved_write" },
+      { kind: "file_change", mode: "write", path: "/known/final" },
+    ]);
+  });
+
+  it("checks a failed cd fallback in the original directory", () => {
+    const targets = shell('cd /repo; cd -- other || echo > failed');
+    expect(targets[0]).toMatchObject({ kind: "file_change", path: "/repo/failed" });
+  });
+
+  it("isolates nested substitutions, pipelines and background commands", () => {
+    const targets = shell('cd /repo; cd /other | cat; cd /else & echo "$(cd sub && git status)" > log');
+    expect(targets).toContainEqual(expect.objectContaining({ subcommand: "status", workingDirectory: expect.objectContaining({ path: "/repo/sub" }) }));
+    expect(targets.filter(t => t.kind !== "command")).toMatchObject([{ kind: "file_change", mode: "write", path: "/repo/log" }]);
   });
 
   it("projects patch and shell input at the directory of each command", () => {
@@ -58,8 +91,14 @@ describe("projectTool", () => {
     expect(shell(command)).toMatchObject([
       { kind: "command", argv: ["node", "-"] },
       { kind: "file_change", path: "result" },
-      { kind: "command", argv: ["echo", "$"] },
+      { kind: "command", argv: ["echo", "$@"] },
     ]);
+  });
+
+  it("projects a substitution once when it feeds a nested shell", () => {
+    const targets = shell('bash -c "echo $(git status) > $(mktemp)"');
+    expect(targets.filter(t => t.kind === "command").map(t => t.argv[0])).toEqual(["git", "mktemp", "echo"]);
+    expect(targets).toContainEqual({ kind: "unresolved_write", source: "redirect" });
   });
 
   it("projects expansions once before passing a script to a shell", () => {
@@ -136,7 +175,7 @@ describe("projectTool", () => {
       { kind: "command", subcommand: "push", workingDirectory: { path: "/workspace/child" } },
       { kind: "command", subcommand: "status", workingDirectory: { path: "/workspace" } },
       { kind: "command", subcommand: "commit", workingDirectory: { path: "/workspace" } },
-      { kind: "command", argv: ["echo", "$", "git", "commit", "-m", "x"] },
+      { kind: "command", argv: ["echo", "$@"] },
       { kind: "command", argv: ["go", "-C", "/repo", "test", "./..."], workingDirectory: { path: "/repo" } },
     ]);
   });

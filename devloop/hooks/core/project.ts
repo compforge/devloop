@@ -1,180 +1,67 @@
-import { basename, isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
+import { forEachChild, parse, type Command, type Redirect, type SyntaxNode, type Word, type WordPart } from "unbash";
 import type { CommandTarget, FileChangeTarget, Target, WorkingDirectory } from "./domain.js";
 
-interface HereDocument {
-  readonly delimiter: string;
-  readonly stripTabs: boolean;
-  readonly quoted: boolean;
-  body: string;
-}
-
-interface ShellPart {
-  readonly text: string;
-  readonly documents: readonly HereDocument[];
-}
-
-function hereDocument(command: string, index: number): { document: HereDocument; end: number } | undefined {
-  if (!command.startsWith("<<", index) || command[index - 1] === "<" || command[index + 2] === "<") return;
-  const stripTabs = command[index + 2] === "-";
-  let end = index + (stripTabs ? 3 : 2);
-  while (command[end] === " " || command[end] === "\t") end++;
-  const start = end;
-  let delimiter = "";
-  let quote = "";
-  for (; end < command.length; end++) {
-    const char = command[end]!;
-    if (!quote && /[\s<>|;&()]/.test(char)) break;
-    if (char === quote) {
-      quote = "";
-    } else if (!quote && (char === "'" || char === '"')) {
-      quote = char;
-    } else if (char === "\\" && quote !== "'" && end + 1 < command.length) {
-      const next = command[++end]!;
-      if (quote && !'$"`\\'.includes(next)) delimiter += "\\";
-      delimiter += next;
-    } else {
-      delimiter += char;
-    }
-  }
-  if (end === start || quote) return;
-  const quoted = end - start !== delimiter.length;
-  return { document: { delimiter, stripTabs, quoted, body: "" }, end };
-}
-
-function readBodies(command: string, start: number, documents: readonly HereDocument[]): number {
-  for (const document of documents) {
-    const lines: string[] = [];
-    while (start < command.length) {
-      const newline = command.indexOf("\n", start);
-      const end = newline < 0 ? command.length : newline;
-      const line = command.slice(start, end);
-      const text = document.stripTabs ? line.replace(/^\t+/, "") : line;
-      start = end + 1;
-      if (text === document.delimiter) break;
-      lines.push(text);
-    }
-    document.body = lines.join("\n");
-  }
-  return start;
-}
-
-// +spec=Bind heredocs to their command, consuming the bodies in declaration order after the whole line.
+// +spec=Only use a dequoted word as a path when no shell expansion is required.
 // +link=component://devloop/docs/harness-adapters.md
-function splitShell(command: string): readonly ShellPart[] {
-  const parts: ShellPart[] = [];
-  const pending: HereDocument[] = [];
-  let documents: HereDocument[] = [];
-  let current = ""; let quote = ""; let escaped = false;
-  function finishPart(): void {
-    const text = current.trim();
-    if (text || documents.length) parts.push({ text, documents });
-    current = "";
-    documents = [];
-  }
-
-  for (let index = 0; index < command.length; index += 1) {
-    const char = command[index]!;
-    if (escaped) { current += char; escaped = false; continue; }
-    if (char === "\\" && quote !== "'") { current += char; escaped = true; continue; }
-    if (quote) { current += char; if (char === quote) quote = ""; continue; }
-    if (char === "'" || char === '"') { quote = char; current += char; continue; }
-    if (char === "(") {
-      const end = matchingParen(command, index);
-      if (end < 0) {
-        current += command.slice(index);
-        break;
-      }
-      current += command.slice(index, end + 1);
-      index = end;
-      continue;
-    }
-    const pair = command.slice(index, index + 2);
-    if (char === "#" && (!current || /\s$/.test(current))) {
-      const newline = command.indexOf("\n", index);
-      if (newline < 0) break;
-      index = newline - 1;
-      continue;
-    }
-    if (pair === "<<") {
-      const header = hereDocument(command, index);
-      if (header) {
-        documents.push(header.document);
-        pending.push(header.document);
-        current += " ";
-        index = header.end - 1;
-        continue;
-      }
-    }
-    if (pair === "&&" || pair === "||") {
-      finishPart();
-      index++;
-      continue;
-    }
-    if (char === ";" || char === "\n" || char === "|") {
-      finishPart();
-      if (char === "\n" && pending.length) {
-        index = readBodies(command, index + 1, pending) - 1;
-        pending.length = 0;
-      }
-      continue;
-    }
-    current += char;
-  }
-  finishPart();
-  return parts;
+function isLiteral(word: Word): boolean {
+  // unbash represents an unquoted tilde prefix as plain text.
+  return !word.text.startsWith("~") && (word.parts ?? []).every(part =>
+    part.type === "Literal" || part.type === "SingleQuoted" || part.type === "AnsiCQuoted"
+    || part.type === "DoubleQuoted" && part.parts.every(child => child.type === "Literal"));
 }
 
-interface ShellWord { readonly value: string; readonly expands: boolean }
-
-function shellWords(command: string, outputs: ShellWord[]): readonly ShellWord[] {
-  const words: ShellWord[] = [];
-  let expands = false;
-  let current = ""; let quote = ""; let escaped = false;
-  let redirect = false;
-  function finishWord(): void {
-    if (!current) return;
-    (redirect ? outputs : words).push({ value: current, expands });
-    current = "";
-    expands = false;
-    redirect = false;
-  }
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i]!;
-    if (escaped) { current += char; escaped = false; continue; }
-    if (char === "\\" && quote !== "'") { escaped = true; continue; }
-    // Record expansion before removing quotes; escaped and single-quoted metacharacters are literal.
-    if (quote !== "'" && (char === "$" || char === "`" || !quote && ("*?[{".includes(char) || char === "~" && !current))) expands = true;
-    if (quote) { if (char === quote) quote = ""; else current += char; continue; }
-    if (char === "'" || char === '"') { quote = char; continue; }
-    if (char === ">") {
-      if (/^\d+$/.test(current)) current = "";
-      finishWord();
-      if (command[i + 1] === ">") i++;
-      redirect = command[i + 1] !== "&";
-      continue;
-    }
-    if (/\s/.test(char) || "(){}".includes(char)) { finishWord(); continue; }
-    current += char;
-  }
-  if (!quote) finishWord();
-  return quote ? [] : words;
+// An omitted hook cwd still allows paths relative to the invocation. An explicit
+// dynamic cd loses that anchor until an absolute directory is established.
+type Directory = WorkingDirectory | undefined;
+function destination(cwd: Directory, path: string): string | undefined {
+  if (isAbsolute(path)) return path;
+  if (!cwd) return undefined;
+  return cwd.path ? join(cwd.path, path) : path;
 }
 
-function commandTarget(words: readonly string[], base: WorkingDirectory): CommandTarget | undefined {
-  const environment: string[] = [];
-  let offset = 0;
-  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[offset] ?? "")) environment.push(words[offset++]!);
-  let argv = words.slice(offset);
-  if (argv.length === 0) return undefined;
-  let workingDirectory = base;
+function changeDirectory(args: readonly Word[], cwd: Directory): Directory {
+  let index = 0;
+  while (/^-[LPe@]+$/.test(args[index]?.value ?? "")) index++;
+  if (args[index]?.value === "--") index++;
+  const dir = args[index];
+  if (!dir || !isLiteral(dir) || dir.value === "-" || !dir.value || index + 1 !== args.length) return undefined;
+  const path = destination(cwd, dir.value);
+  return path ? { path, source: "command cd" } : undefined;
+}
+
+function redirectTarget({ operator, target }: Redirect, cwd: Directory): Target | undefined {
+  if (operator === "<" || operator === "<&") return;
+  if (!target || !isLiteral(target)) return { kind: "unresolved_write", source: "redirect" };
+  if (operator === ">&" && /^(?:\d+-?|-)$/.test(target.value)) return;
+  if (target.value.startsWith("/dev/")) return;
+  const path = destination(cwd, target.value);
+  return path ? { kind: "file_change", mode: "write", path, followSymlink: true } : { kind: "unresolved_write", source: "redirect" };
+}
+
+// A substitution is visited separately. Keep its result as one opaque expansion
+// so a nested shell never sees the substitution body (including heredocs) as argv.
+function argumentPart(part: WordPart): string {
+  switch (part.type) {
+    case "Literal": case "SingleQuoted": case "AnsiCQuoted": return part.value;
+    case "DoubleQuoted": return part.parts.map(argumentPart).join("");
+    case "CommandExpansion": case "ProcessSubstitution": case "ArithmeticExpansion": return "$@";
+    default: return part.text;
+  }
+}
+
+function commandTarget(words: readonly Word[], environment: string[], cwd: Directory): CommandTarget {
+  let argv = words.map(word => word.parts?.map(argumentPart).join("") ?? word.value);
+  let workingDirectory: WorkingDirectory = cwd ?? { source: "dynamic cd" };
+  if (cwd?.path && !isAbsolute(cwd.path)) workingDirectory = { source: cwd.source };
   let dashC: string | undefined;
   if (["git", "go", "make"].includes(basename(argv[0]!))) {
     const index = argv.indexOf("-C");
-    if (index >= 0 && argv[index + 1]) {
-      const configuredPath = argv[index + 1]!;
-      dashC = configuredPath;
-      const path = isAbsolute(configuredPath) ? configuredPath : base.path ? resolve(base.path, configuredPath) : undefined;
-      workingDirectory = { ...(path ? { path } : {}), source: "git -C" };
+    const dir = index >= 0 ? words[index + 1] : undefined;
+    if (dir) {
+      dashC = dir.value;
+      const path = isLiteral(dir) ? destination(cwd, dir.value) : undefined;
+      workingDirectory = { ...(path && isAbsolute(path) ? { path } : {}), source: "git -C" };
       if (basename(argv[0]!) === "git") argv = [...argv.slice(0, index), ...argv.slice(index + 2)];
     }
   }
@@ -191,128 +78,105 @@ function commandTarget(words: readonly string[], base: WorkingDirectory): Comman
   return { kind: "command", argv, workingDirectory, environment, ...(subcommand ? { subcommand } : {}), args, ...(dashC ? { dashC } : {}) };
 }
 
+/** Unwrap common launchers without losing the quote information on their arguments. */
+function commandWords(command: Command): Word[] {
+  if (!command.name) return [];
+  const words = [command.name, ...command.args.filter(arg => arg.type === "Word")];
+  let index = 0;
+  while (index < words.length) {
+    const name = basename(words[index]!.value);
+    if (name === "env") {
+      index++;
+      while (index < words.length && /^(?:-|[A-Za-z_][A-Za-z0-9_]*=)/.test(words[index]!.value)) index++;
+    } else if (["command", "builtin", "exec"].includes(name)) index++;
+    else break;
+  }
+  return words.slice(index);
+}
+
+function hereInput(command: Command, patch: boolean): string | undefined {
+  const doc = command.redirects.findLast(item => item.descriptor
+    ? item.descriptor.type === "FileDescriptor" && item.descriptor.value === 0
+    : item.operator.startsWith("<"));
+  if (doc?.type !== "HereDoc") return;
+  // The outer shell has already projected these substitutions. Keep their
+  // results opaque when the receiving shell parses its stdin a second time.
+  // A NUL cannot occur in a filesystem path, so expanded patch headers remain distinguishable from literal text.
+  const text = doc.body.parts?.map(part => part.type === "Literal" ? part.value : patch ? "\0" : "$@").join("") ?? doc.body.text;
+  return doc.operator === "<<-" ? text.replace(/^\t+/gm, "") : text;
+}
+
+// +spec=Project syntactic writes before dispatch, without executing shell code. Subshells,
+// pipelines and command substitutions inherit the current directory but cannot change the caller's.
+// +link=component://devloop/docs/harness-adapters.md
 export function commandTargets(command: string, base: WorkingDirectory): readonly Target[] {
   const targets: Target[] = [];
-  let current = base;
-  for (const { text, documents } of splitShell(command)) {
-    if (text.startsWith("(") && matchingParen(text, 0) === text.length - 1) {
-      targets.push(...commandTargets(text.slice(1, -1), current));
-      continue;
-    }
-    const projectNested = (nested: string) => targets.push(...commandTargets(nested, current));
-    const commandLine = projectSubstitutions(text, "command", projectNested);
-    const inputs = documents.map(doc => doc.quoted ? doc.body : projectSubstitutions(doc.body, "heredoc", projectNested));
-    const outputs: ShellWord[] = [];
-    const tokens = shellWords(commandLine, outputs);
-    const words = tokens.map(word => word.value);
-    const dependsOnCd = (path: string) => current.source === "dynamic cd" && !isAbsolute(path);
-    for (const { value: path, expands } of outputs) {
-      if (expands || dependsOnCd(path)) targets.push({ kind: "unresolved_write" });
-      else if (!path.startsWith("/dev/")) targets.push({ kind: "file_change", mode: "write", path: current.path ? resolve(current.path, path) : path });
-    }
-    if (words[0] === "cd" && words[1]) {
-      const path = isAbsolute(words[1]) ? words[1] : current.path ? resolve(current.path, words[1]) : undefined;
-      const dynamic = tokens[1]!.expands || words[1] === "-" || dependsOnCd(words[1]);
-      current = { ...(path ? { path } : {}), source: dynamic ? "dynamic cd" : "command cd" };
-      continue;
-    }
-    const target = commandTarget(unwrapLauncher(words), current);
-    if (!target) continue;
-    const executable = basename(target.argv[0]!);
-    const input = inputs.at(-1);
-    if (["bash", "sh", "zsh"].includes(executable)) {
-      const option = target.args.findIndex(arg => /^-[^-]*c/.test(arg));
-      const script = option >= 0 ? target.args[option + 1] : undefined;
-      if (script) {
-        targets.push(...commandTargets(script, current));
-        continue;
+
+  function visit(node: SyntaxNode, cwd: Directory): Directory {
+    switch (node.type) {
+      case "Script":
+      case "CompoundList":
+        for (const child of node.commands) cwd = visit(child, cwd);
+        return cwd;
+      case "AndOr": {
+        // An || fallback runs when the preceding command failed, including a failed cd.
+        let before = cwd;
+        for (const [index, child] of node.commands.entries()) {
+          const start = node.operators[index - 1] === "||" ? before : cwd;
+          before = start;
+          const next = visit(child, start);
+          if (node.operators[index - 1] !== "||" || next !== start) cwd = next;
+        }
+        return cwd;
       }
-      if (input && (target.args.every(arg => arg.startsWith("-")) || target.args.includes("-s"))) {
-        targets.push(...commandTargets(input, current));
+      case "Statement": {
+        const next = visit(node.command, cwd);
+        return node.background ? cwd : next;
       }
-    } else if (executable === "apply_patch" && input) {
-      for (const file of patchFileChanges(input)) {
-        targets.push(dependsOnCd(file.path) ? { kind: "unresolved_write" } : { ...file, path: current.path ? resolve(current.path, file.path) : file.path });
+      case "BraceGroup": return visit(node.body, cwd);
+      case "Redirected":
+        for (const redirect of node.redirects) visit(redirect, cwd);
+        return visit(node.command, cwd);
+      case "Redirect": {
+        if (node.target) visit(node.target, cwd);
+        const target = redirectTarget(node, cwd);
+        if (target) targets.push(target);
+        return cwd;
       }
+      case "Command": {
+        forEachChild(node, child => visit(child, cwd));
+        const words = commandWords(node);
+        if (!words.length) return cwd;
+        if (words[0]!.value === "cd") return changeDirectory(words.slice(1), cwd);
+        const environment = node.prefix.filter(item => item.type === "Assignment").map(item => item.text);
+        const target = commandTarget(words, environment, cwd);
+        const executable = basename(target.argv[0]!);
+        const input = hereInput(node, executable === "apply_patch");
+        if (["bash", "sh", "zsh"].includes(executable)) {
+          const option = target.args.findIndex(arg => /^-[^-]*c/.test(arg));
+          const script = option >= 0 ? target.args[option + 1] : undefined;
+          if (script) {
+            visit(parse(script), cwd);
+            return cwd;
+          }
+          if (input && (target.args.every(arg => arg.startsWith("-")) || target.args.includes("-s"))) visit(parse(input), cwd);
+        } else if (executable === "apply_patch" && input) {
+          for (const file of patchFileChanges(input)) {
+            const path = file.path.includes("\0") ? undefined : destination(cwd, file.path);
+            targets.push(path ? { ...file, path } : { kind: "unresolved_write", source: "patch" });
+          }
+        }
+        targets.push(target);
+        return cwd;
+      }
+      default:
+        forEachChild(node, child => visit(child, cwd));
+        return cwd;
     }
-    targets.push(target);
   }
+
+  visit(parse(command), base);
   return targets;
-}
-
-/** Unwrap the common launchers agents use around a shell command so policy sees the actual mutation. */
-function unwrapLauncher(words: readonly string[]): readonly string[] {
-  const executable = basename(words[0] ?? "");
-  if (executable === "env") {
-    let index = 1;
-    while (index < words.length && (words[index]!.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index]!))) index += 1;
-    if (index < words.length) return unwrapLauncher(words.slice(index));
-  }
-  if (["command", "builtin", "exec"].includes(executable)) {
-    let index = 1;
-    while (index < words.length && words[index]!.startsWith("-")) index += 1;
-    if (index < words.length) return unwrapLauncher(words.slice(index));
-  }
-  return words;
-}
-
-function matchingParen(source: string, start: number): number {
-  const pending: HereDocument[] = [];
-  let quote = ""; let escaped = false; let depth = 0;
-  for (let index = start; index < source.length; index += 1) {
-    const char = source[index]!;
-    if (escaped) { escaped = false; continue; }
-    if (char === "\\" && quote !== "'") { escaped = true; continue; }
-    if (quote) { if (char === quote) quote = ""; continue; }
-    if (char === "'" || char === '"') { quote = char; continue; }
-    if (char === "<") {
-      const header = hereDocument(source, index);
-      if (header) {
-        pending.push(header.document);
-        index = header.end - 1;
-      }
-    }
-    if (char === "\n" && pending.length) {
-      index = readBodies(source, index + 1, pending) - 1;
-      pending.length = 0;
-    }
-    if (char === "(") depth += 1;
-    else if (char === ")" && --depth === 0) return index;
-  }
-  return -1;
-}
-
-function projectSubstitutions(source: string, mode: "command" | "heredoc", project: (nested: string) => void): string {
-  let result = "";
-  let start = 0;
-  let quote = ""; let escaped = false;
-  for (let index = 0; index < source.length - 1; index += 1) {
-    const char = source[index]!;
-    if (escaped) { escaped = false; continue; }
-    if (char === "\\" && quote !== "'") { escaped = true; continue; }
-    if (quote) { if (char === quote) quote = ""; continue; }
-    // Quotes in an expanding heredoc are data and cannot suppress shell expansion.
-    if (mode === "command" && (char === "'" || char === '"')) { quote = char; continue; }
-    const backtick = mode === "heredoc" && char === "`";
-    if (!backtick && !(char === "$" && source[index + 1] === "(")) continue;
-    const end = backtick ? source.indexOf("`", index + 1) : matchingParen(source, index + 1);
-    if (end < 0) continue;
-    const nested = source.slice(index + (backtick ? 1 : 2), end);
-    if (!backtick && nested.startsWith("(") && nested.endsWith(")")) {
-      // Arithmetic expansions can themselves contain a command substitution.
-      projectSubstitutions(nested, mode, project);
-    } else {
-      project(nested);
-    }
-    // A nested heredoc belongs to its consumer. Keep its text out of the outer
-    // argv and avoid evaluating outer expansions again when stdin is a script.
-    if (mode === "heredoc" || nested.includes("<<")) {
-      result += source.slice(start, index) + "$";
-      start = end + 1;
-    }
-    index = end;
-  }
-  return result + source.slice(start);
 }
 
 export function patchFileChanges(value: unknown): readonly FileChangeTarget[] {

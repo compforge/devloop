@@ -33,13 +33,18 @@ export class Component {
 export function findGitRoot(path) {
     return findCheckout(path);
 }
-// +spec=New directories inherit the checkout of their closest existing ancestor. A dangling link is not a missing directory.
-export function findWriteRoot(directory) {
-    let path = resolve(directory);
+// +spec=Redirects follow the final symlink. New directories inherit the nearest existing
+// ancestor's checkout. A dangling link is an inspection failure, not a missing directory.
+export function locateWrite(cwd, file) {
+    const path = resolve(cwd, file.path);
     try {
-        while (dirname(path) !== path && !lstatSync(path, { throwIfNoEntry: false }))
-            path = dirname(path);
-        return findGitRoot(path);
+        const dest = file.followSymlink && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+            ? realpathSync(path) : path;
+        let ancestor = dirname(dest);
+        while (dirname(ancestor) !== ancestor && !lstatSync(ancestor, { throwIfNoEntry: false }))
+            ancestor = dirname(ancestor);
+        const directory = realpathSync(ancestor);
+        return { root: findGitRoot(directory), path: join(directory, relative(ancestor, dest)) };
     }
     catch (error) {
         const code = error.code;

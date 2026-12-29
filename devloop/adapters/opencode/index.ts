@@ -1,13 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context, Plugin } from "@opencode/plugin/promise/plugin";
 import type { Session } from "@opencode/schema/session";
 import type { Skill } from "@opencode/schema/skill";
 import { parse } from "yaml";
 import {
-  beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, findWriteRoot, finishTool, initializeBoard, releaseOwner,
+  beginTool, BoardRuntime, decisionMessage, endSession, findGitRoot, locateWrite, finishTool, initializeBoard, releaseOwner,
 } from "../../core.js";
 import { toolCall } from "../tools.js";
 
@@ -136,10 +136,12 @@ async function setup(ctx: Context): Promise<() => void> {
     } catch (error) { log("admission_failed", error, event.sessionID); }
     for (const target of call.change.targets) {
       if (target.kind === "unresolved_write") continue;
-      const directory = target.kind === "file_change" ? dirname(resolve(state.cwd, target.path)) : target.workingDirectory.path;
-      if (!directory) continue;
-      try { const repo = target.kind === "file_change" ? findWriteRoot(directory) : findGitRoot(directory); if (repo) state.roots.add(repo); }
-      catch (error) { log("checkout_tracking_failed", error, event.sessionID, directory); }
+      const path = target.kind === "file_change" ? target.path : target.workingDirectory.path;
+      if (!path) continue;
+      try {
+        const repo = target.kind === "file_change" ? locateWrite(state.cwd, target).root : findGitRoot(path);
+        if (repo) state.roots.add(repo);
+      } catch (error) { log("checkout_tracking_failed", error, event.sessionID, path); }
     }
     if (denial) {
       finishTool(call, "failed");

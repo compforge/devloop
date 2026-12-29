@@ -18,6 +18,9 @@ Plugin adapter 注册宿主操作，把本次调用转换为 core 的概念，�
 一次工具操作只在入口解释宿主字段。以 shell 为例，adapter 确定命令与有效执行目录，
 core 的 `commandTargets` 解析 `cd`、`git -C` 等作用域并生成目标。新宿主也可以直接提交
 类型化目标。准入、记账和 checkout 跟踪共用同一个 `Change`。进程 hook 的前后回调各自从输入重建调用。
+
+Shell 投影用 unbash 解析 Bash AST，不执行命令或读取宿主环境来展开变量。子 Shell、管道和命令替换继承当前目录，各自的 `cd` 不改变外层目录。重定向目标的静态判断与准入策略分开，见 [checkout 占有](../CONCEPTS.md#owner--guest-sessioncheckout-占有)。Claude、Codex 和 TRAE 的进程 hook 通过 `PreToolUse` 的 `hookSpecificOutput.additionalContext` 传递警告，保留宿主的权限决定。其他 Shell 方言和运行时生成的脚本只能尽力识别。
+
 包根的 `BoardRuntime.resolve` 保留旧版 shell 身份回退，core 不从环境推断会话。包根保留 `projectTool`、`evaluateTool`、`deniedReason` 供已有调用方使用。
 
 ## 稳定边界

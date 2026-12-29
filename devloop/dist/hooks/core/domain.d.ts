@@ -17,6 +17,7 @@ export interface FileChangeTarget {
     readonly kind: "file_change";
     readonly path: string;
     readonly mode: "write" | "edit";
+    readonly followSymlink?: boolean;
     readonly content?: string;
     readonly edits?: readonly {
         readonly before: string;
@@ -26,6 +27,7 @@ export interface FileChangeTarget {
 }
 export type Target = CommandTarget | FileChangeTarget | {
     readonly kind: "unresolved_write";
+    readonly source: "redirect" | "patch";
 };
 export interface Change {
     readonly targets: readonly Target[];

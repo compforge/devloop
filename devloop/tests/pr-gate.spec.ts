@@ -52,7 +52,19 @@ describe("PR decision queries", () => {
     symlinkSync(join(root, "missing"), join(outside, "dangling"));
     expect((await run(outside, "printf ok > dangling/new/log")).findings[0]?.message).toContain("ENOENT");
     const unknown = await run(outside, 'T=$(mktemp -d); printf ok > "$T/log" 2>&1');
-    expect(unknown.findings).toContainEqual(expect.objectContaining({ severity: "deny", message: expect.stringContaining("literal path") }));
+    expect(unknown).toMatchObject({ action: "warn", findings: [{ rule: "write-destination", severity: "warn" }] });
+  });
+
+  it("still checks a known redirect alongside a dynamic one", async () => {
+    const { root } = fixture();
+    const outside = mkdtempSync(join(tmpdir(), "devloop-out-")); roots.push(outside);
+    symlinkSync(root, join(outside, "checkout"));
+    const mixed = await evaluateTool({
+      harness: "claude", toolName: "Bash", cwd: outside,
+      toolInput: { command: 'cd -- checkout && echo ok > "$T/log" 2> new/log' },
+    });
+    expect(mixed.action).toBe("deny");
+    expect(mixed.findings).toContainEqual(expect.objectContaining({ rule: "branch-merged", message: expect.stringContaining("is inactive") }));
   });
 
   it("consumes native observations without a devloop PR snapshot", async () => {

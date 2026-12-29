@@ -1,30 +1,26 @@
-import { dirname, isAbsolute, resolve } from "node:path";
+import { resolve } from "node:path";
 import { architectureConfig, type JsonObject } from "../../lib/config.js";
-import { findGitRoot, findWriteRoot, inspectCatalog, type ComponentCatalog } from "../../domain/repo-layout.js";
+import { findGitRoot, locateWrite, inspectCatalog, type ComponentCatalog } from "../../domain/repo-layout.js";
 import { evaluateGate, type GateView } from "../../domain/context/gate.js";
 import type { SessionIdentity } from "../../domain/context/session.js";
-import type { Target } from "./domain.js";
+import type { FileChangeTarget, Target } from "./domain.js";
 
 /** Read-only facts exposed to policy rules. */
 export class PolicyContext {
   readonly cwd: string;
   readonly identity: SessionIdentity;
-  readonly anchorPath: string;
-  readonly anchorDirectory: string;
-
-  constructor(cwd: string, identity: SessionIdentity, anchorPath = "", private readonly cache = {
+  constructor(cwd: string, identity: SessionIdentity, private readonly file?: FileChangeTarget, private readonly cache = {
+    writes: new Map<FileChangeTarget, ReturnType<typeof locateWrite>>(),
     inspections: new Map<string, Promise<ComponentCatalog>>(),
     gates: new Map<string, Promise<GateView>>(),
   }) {
     this.cwd = cwd;
     this.identity = identity;
-    this.anchorPath = anchorPath ? (isAbsolute(anchorPath) ? anchorPath : resolve(cwd, anchorPath)) : "";
-    this.anchorDirectory = this.anchorPath ? dirname(this.anchorPath) : cwd;
   }
 
   forTarget(target: Target): PolicyContext {
-    if (target.kind === "file_change") return new PolicyContext(this.cwd, this.identity, target.path, this.cache);
-    return target.kind === "command" && target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, "", this.cache) : this;
+    if (target.kind === "file_change") return new PolicyContext(this.cwd, this.identity, target, this.cache);
+    return target.kind === "command" && target.workingDirectory.path ? new PolicyContext(target.workingDirectory.path, this.identity, undefined, this.cache) : this;
   }
 
   catalog(repo: string): Promise<ComponentCatalog> {
@@ -53,6 +49,13 @@ export class PolicyContext {
 
   get sessionId(): string { return this.identity.sessionId; }
   get harness(): string { return this.identity.harness; }
-  get gitRoot(): string | undefined { return this.anchorPath ? findWriteRoot(this.anchorDirectory) : this.cwd ? findGitRoot(this.cwd) : undefined; }
+  private get write() {
+    if (!this.file) return;
+    const { writes } = this.cache;
+    if (!writes.has(this.file)) writes.set(this.file, locateWrite(this.cwd, this.file));
+    return writes.get(this.file);
+  }
+  get anchorPath(): string { return this.write?.path ?? ""; }
+  get gitRoot(): string | undefined { return this.file ? this.write?.root : this.cwd ? findGitRoot(this.cwd) : undefined; }
   get architecture(): JsonObject { return architectureConfig(this.gitRoot); }
 }

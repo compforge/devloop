@@ -33,9 +33,12 @@ export async function runProcessHook(payload, adapter) {
         case "PreToolUse": {
             const call = toolCall(session, string(payload.tool_name), payload.tool_input, string(payload.tool_use_id));
             const decision = await beginTool(call);
-            if (decision.action !== "deny")
+            if (decision.action === "allow")
                 return {};
             const reason = decisionMessage(decision);
+            if (decision.action === "warn") {
+                return { hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: reason } };
+            }
             return {
                 hookSpecificOutput: {
                     hookEventName: "PreToolUse",

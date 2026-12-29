@@ -28,6 +28,12 @@ describe("standalone process hook", () => {
       return JSON.parse(result.stdout);
     };
     expect(run().hookSpecificOutput?.permissionDecision).not.toBe("deny");
+    // +case=Runtime-only redirects give context without overriding the harness's own admission decision.
+    const warning = run('T=$(mktemp -d); printf ok > "$T/count.log" 2>&1');
+    expect(warning.hookSpecificOutput).toEqual({
+      hookEventName: "PreToolUse", additionalContext: expect.stringContaining("checkout owner"),
+    });
+    expect(run('git add -A > "$T/count.log"').hookSpecificOutput.permissionDecision).toBe("deny");
     // Missing observation paths do not introduce a validation evidence gate.
     expect(run(undefined, { path: join(root, "missing", "file.ts") }).hookSpecificOutput?.permissionDecision).not.toBe("deny");
     // A failed lookup for the actual command target must reach fail-closed rules.

@@ -30,12 +30,18 @@ export class Component {
 export function findGitRoot(path: string): string | undefined {
   return findCheckout(path);
 }
-// +spec=New directories inherit the checkout of their closest existing ancestor. A dangling link is not a missing directory.
-export function findWriteRoot(directory: string): string | undefined {
-  let path = resolve(directory);
+
+// +spec=Redirects follow the final symlink. New directories inherit the nearest existing
+// ancestor's checkout. A dangling link is an inspection failure, not a missing directory.
+export function locateWrite(cwd: string, file: { path: string; followSymlink?: boolean }) {
+  const path = resolve(cwd, file.path);
   try {
-    while (dirname(path) !== path && !lstatSync(path, { throwIfNoEntry: false })) path = dirname(path);
-    return findGitRoot(path);
+    const dest = file.followSymlink && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
+      ? realpathSync(path) : path;
+    let ancestor = dirname(dest);
+    while (dirname(ancestor) !== ancestor && !lstatSync(ancestor, { throwIfNoEntry: false })) ancestor = dirname(ancestor);
+    const directory = realpathSync(ancestor);
+    return { root: findGitRoot(directory), path: join(directory, relative(ancestor, dest)) };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     throw new InspectionError(`Cannot inspect the write destination (${code && /^E[A-Z0-9]+$/.test(code) ? code : "filesystem error"}).`, { cause: error });

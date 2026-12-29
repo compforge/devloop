@@ -60,6 +60,9 @@ const protectBranch = {
     check: (target) => {
         const value = command(target);
         const runDirectory = value.workingDirectory.path;
+        if (!runDirectory && (value.workingDirectory.source === "dynamic cd" || value.dashC !== undefined)) {
+            return finding("protect-branch", "Cannot check the branch for a dynamic directory. Use an absolute cd or git -C.", commandLine(value));
+        }
         const repo = runDirectory ? findGitRoot(runDirectory) : undefined;
         if (!repo)
             return [];
@@ -289,8 +292,18 @@ const layerDeps = {
     },
 };
 const unresolvedWrite = {
-    name: "write-destination", targetKind: "unresolved_write", failurePolicy: "fail_closed", applies: () => true,
-    check: () => finding("write-destination", "Cannot determine the shell write destination before execution. Use a literal path so devloop can check the target checkout."),
+    name: "write-destination", targetKind: "unresolved_write", applies: () => true,
+    // +spec=Unresolved redirects are advisory. An explicit patch still needs a verifiable destination.
+    // +link=component://devloop/CONCEPTS.md
+    check: target => {
+        if ("kind" in target && target.kind === "unresolved_write" && target.source === "patch") {
+            return finding("write-destination", "Cannot locate the patch destination. Use a literal directory and a quoted heredoc.");
+        }
+        return [{
+                rule: "write-destination", severity: "warn",
+                message: "A shell redirect depends on runtime expansion. Devloop could not check its branch or checkout owner. Use a literal path to enable these checks.",
+            }];
+    },
 };
 export const RULES = [protectBranch, worktreeAdd, addAll, workspaceCwd, pipInstall, unresolvedWrite, branchMerged, requirementsEdit, layerDeps];
 //# sourceMappingURL=index.js.map

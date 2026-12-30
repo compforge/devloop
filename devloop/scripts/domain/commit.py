@@ -1,4 +1,4 @@
-"""Commit policy over RepoCLI's prepared content and confirmed result."""
+"""Verify RepoCLI's commit plan and confirmed result."""
 from __future__ import annotations
 
 import subprocess
@@ -10,16 +10,6 @@ from repokit.cli import commit_plan_result, create_commit
 
 class CommitError(Exception):
     pass
-
-
-_SENSITIVE_BASENAMES = {".env", ".DS_Store"}
-_SENSITIVE_DIRS = {".idea", ".vscode", "__pycache__", ".devloop"}
-
-
-def is_sensitive(path: str) -> bool:
-    parts = path.split("/")
-    return (parts[-1] in _SENSITIVE_BASENAMES or parts[-1].startswith(".env")
-            or any(p in _SENSITIVE_DIRS for p in parts))
 
 
 @dataclass(frozen=True)
@@ -40,6 +30,8 @@ def _call(repo: str, action: str, arguments: list[str]) -> dict:
     return run_repocli(repo, ("git", "commit", action), arguments, timeout=180)
 
 
+# +spec=Preserve RepoKit's complete candidate, including tracked paths that match Git ignore rules.
+# +link=component://docs/repository.md
 def prepare(repo: str, branch: str, files: list[str]) -> Prepared:
     mode = "files" if files else "tracked"
     args = ["--mode", mode]
@@ -50,9 +42,6 @@ def prepare(repo: str, branch: str, files: list[str]) -> Prepared:
         if result["outcome"] != "succeeded":
             raise CommitError(f"commit plan failed: {result.get('error', {}).get('message', 'candidate unavailable')}")
         data = commit_plan_result(result, repo, branch, mode)
-        sensitive = [c["path"] for c in data["changes"] if c["newMode"] != "000000" and is_sensitive(c["path"])]
-        if sensitive:
-            raise CommitError(f"candidate contains sensitive paths: {sensitive!r}; index unchanged")
         return Prepared(repo, branch, data["head"], data["tree"], data["indexFingerprint"], mode,
                         tuple(data["paths"]), tuple(c["path"] for c in data["changes"]))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

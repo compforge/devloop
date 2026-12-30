@@ -14370,7 +14370,7 @@ var addAll = {
   name: "add-all",
   targetKind: "command",
   applies: (target) => command(target).subcommand === "add",
-  check: (target) => command(target).args.some((arg) => ["-A", "--all", ".", "./"].includes(arg)) ? finding("add-all", "Refusing broad `git add`. Stage explicit paths or use the devloop commit flow so unrelated and sensitive files cannot be captured.", commandLine(command(target))) : []
+  check: (target) => command(target).args.some((arg) => ["-A", "--all", ".", "./"].includes(arg)) ? finding("add-all", "Refusing broad `git add`. Stage explicit paths or use the devloop commit flow with --file to limit the scope.", commandLine(command(target))) : []
 };
 var worktreeAdd = {
   name: "worktree-add",

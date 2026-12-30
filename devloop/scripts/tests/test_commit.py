@@ -1,7 +1,9 @@
-"""Commit selection mechanics live in RepoKit; devloop verifies policy and CLI evidence."""
+"""RepoKit selects commit content. Devloop verifies the plan and result identities."""
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from _testkit import run_main, _load_script
+from _testkit import _git, _git_out, _load_script, run_main
+from _repo_fixture import make_repo
 from domain import commit
 
 REPO = "/tmp/devloop-commit-contract"
@@ -28,17 +30,33 @@ def created(**updates):
                   parents=[HEAD], indexInstalled=True, **updates)
 
 
-def test_prepare_checks_policy_on_full_candidate_without_mutation():
+def test_prepare_passes_explicit_scope_to_repocli():
     with patch.object(commit, "_call", return_value=report()) as call:
         assert commit.prepare(REPO, "topic", ["src"]) == prepared()
         call.assert_called_once_with(REPO, "plan", ["--mode", "files", "--file", "src"])
-    for mode in ("100644", "120000", "160000"):
-        with patch.object(commit, "_call", return_value=report(changes=[dict(path="src/.env", newMode=mode)])) as call:
-            try: commit.prepare(REPO, "topic", ["src"]); assert False
-            except commit.CommitError as e: assert "sensitive" in str(e)
-            assert call.call_count == 1
-    with patch.object(commit, "_call", return_value=report(changes=[dict(path=".env", newMode="000000")])):
-        assert commit.prepare(REPO, "topic", ["src"]).paths == (".env",)
+
+
+# +case=Tracked templates remain selectable under a later ignore rule. Directory selection adds only non-ignored untracked files.
+def test_prepare_respects_git_tracking_and_ignore_rules():
+    with TemporaryDirectory() as root:
+        repo = make_repo(root)
+        config = repo / "config"
+        config.mkdir()
+        template = config / ".env.example"
+        template.write_text("PORT=8000\n")
+        _git(repo, "add", "config/.env.example")
+        _git(repo, "commit", "-qm", "Track configuration template")
+        (config / ".gitignore").write_text(".env*\n")
+        (config / ".env").write_text("PORT=8080\n")
+        template.write_text("PORT=9000\n")
+        settings = config / ".vscode" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text("{}\n")
+
+        assert commit.prepare(str(repo), "main", []).paths == ("config/.env.example",)
+        selected = commit.prepare(str(repo), "main", ["config"])
+        assert set(selected.paths) == {"config/.env.example", "config/.gitignore", "config/.vscode/settings.json"}
+        assert not _git_out(repo, "diff", "--cached", "--name-only")
 
 
 def test_default_selection_is_tracked_and_plan_identity_must_match():

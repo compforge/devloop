@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""commit_flow 编排：staging 过滤、分支决策/切分、CLI 入参（message/repo）、提交与推送边界。
+"""commit_flow 编排：分支决策/切分、CLI 入参（message/repo）、提交与推送边界。
 
 Standalone: `python3 devloop/scripts/tests/test_git_ops.py`（也 pytest-collectable）；共享设施见 _testkit.py。
 """
@@ -18,13 +18,6 @@ def test_workflow_entrypoints_are_executable():
     scripts = Path(__file__).resolve().parent.parent
     assert os.access(scripts / "python", os.X_OK)
     assert os.access(scripts / "branch.py", os.X_OK)
-
-
-def test_sensitive_filter():
-    from domain.commit import is_sensitive
-    assert is_sensitive(".env") and is_sensitive("sub/.env.local")
-    assert is_sensitive("a/.idea/x") and is_sensitive("pkg/__pycache__/m.pyc")
-    assert not is_sensitive("src/main.py") and not is_sensitive("README.md")
 
 
 def test_decide_branch_is_intent_driven():
